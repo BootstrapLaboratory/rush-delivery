@@ -103,28 +103,58 @@ test("mixed-language example parses to the documented pinned toolchain", async (
   );
 });
 
-test("documented launcher digest matches the executable bundled by the Action", async () => {
+test("bundled launcher bytes match the source checkout's declared SHA-256", async () => {
   const launcher = await readFile(
     path.join(repoRoot, "github-action/rush-delivery-local"),
   );
-  const digest = createHash("sha256").update(launcher).digest("hex");
-  const localCopyGuide = await readFile(
-    path.join(repoRoot, "docs/local-copy-source-imports.md"),
-    "utf8",
-  );
-  const tutorial = await readFile(
-    path.join(repoRoot, "docs/tutorial/oci-application-images/README.md"),
-    "utf8",
-  );
-
+  const { bundled, sha256 } = await launcherChecksums();
+  assert.match(bundled, /^(?:unreleased|v\d+\.\d+\.\d+)$/u);
   assert.equal(
-    digest,
+    createHash("sha256").update(launcher).digest("hex"),
+    sha256[bundled],
+    `Bundled ${bundled} launcher drifted; see github-action/README.md`,
+  );
+});
+
+async function launcherChecksums() {
+  return (await readJson("github-action/launcher-checksums.json")) as {
+    bundled: string;
+    sha256: Record<string, string>;
+  };
+}
+
+test("install examples verify the checksum of the precise release they download", async () => {
+  const { bundled, sha256 } = await launcherChecksums();
+  assert.equal(
+    sha256["v0.10.1"],
     "4606a361d2d9271d5298a92ee8101bc2cda939295483db37fc7376c47a4767f0",
   );
-  assert.match(localCopyGuide, new RegExp(digest, "u"));
-  assert.match(tutorial, new RegExp(digest, "u"));
-  assert.match(
-    localCopyGuide,
-    /byte-for-byte file bundled in the\s+GitHub Action/u,
-  );
+  const releases = new Set<string>();
+  for (const guide of [
+    "docs/local-copy-source-imports.md",
+    "docs/tutorial/oci-application-images/README.md",
+  ]) {
+    const source = await readFile(path.join(repoRoot, guide), "utf8");
+    const snippets = [...source.matchAll(/^```(?:bash|sh)\n([\s\S]*?)^```/gmu)]
+      .map(([, body]) => body)
+      .filter((body) => body.includes("/releases/download/"));
+    assert.equal(snippets.length, 1, `Expected a pinned install in ${guide}`);
+    const [install] = snippets;
+    const download = install.match(
+      /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery\/releases\/download\/(v\d+\.\d+\.\d+)\/rush-delivery-local$/mu,
+    );
+    const checksum = install.match(/'([a-f0-9]{64})'/u);
+    assert.ok(
+      download && checksum,
+      `Missing release pin or SHA-256 in ${guide}`,
+    );
+    assert.match(install, /\| sha256sum --check --strict/u);
+    const release = download[1];
+    assert.equal(checksum[1], sha256[release], `Checksum mismatch in ${guide}`);
+    releases.add(release);
+  }
+  assert.equal(releases.size, 1, "Install guides must pin the same release");
+  if (bundled !== "unreleased") {
+    assert.ok(releases.has(bundled), "Release docs must match bundled bytes");
+  }
 });

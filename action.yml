@@ -197,7 +197,7 @@ inputs:
 outputs:
   scan-evidence-dir:
     description: Private per-invocation directory; only retained if reports were saved.
-    value: ${{ steps.prepare.outputs.scan-evidence-dir }}
+    value: ${{ steps.evidence.outputs.scan-evidence-dir }}
   output:
     description: Dagger call stdout.
     value: ${{ steps.dagger.outputs.output }}
@@ -267,6 +267,35 @@ runs:
         RD_GITHUB_API_URL: ${{ github.api_url }}
       run: '"${GITHUB_ACTION_PATH}/github-action/prepare-workflow.sh"'
 
+    - id: selection
+      name: Check whether selected workflow targets need private scan evidence
+      if: ${{ steps.prepare.outputs.probe-args != '' }}
+      uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+      env:
+        DAGGER_NO_NAG: ${{ inputs.dagger-no-nag }}
+      with:
+        version: ${{ inputs.dagger-version }}
+        verb: ${{ steps.prepare.outputs.verb }}
+        module: ${{ steps.prepare.outputs.module }}
+        args: ${{ steps.prepare.outputs.probe-args }}
+        workdir: ${{ inputs.workdir }}
+        dagger-flags: ${{ inputs.dagger-flags }}
+        cloud-token: ${{ inputs.dagger-cloud-token }}
+
+    - id: evidence
+      name: Attach recovery only for selected live OCI images
+      if: ${{ steps.prepare.outputs.probe-args != '' }}
+      shell: bash
+      env:
+        RD_NEEDS_EVIDENCE: ${{ steps.selection.outputs.output }}
+        RD_WORKFLOW_VERB: ${{ steps.prepare.outputs.verb }}
+        RD_WORKFLOW_ARGS: ${{ steps.prepare.outputs.args }}
+        INPUT_WORKDIR: ${{ inputs.workdir }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_RUNTIME_FILES: ${{ steps.prepare.outputs.runtime-files }}
+        INPUT_SCAN_EVIDENCE_ROOT: ${{ inputs.scan-evidence-root }}
+      run: '"${GITHUB_ACTION_PATH}/github-action/prepare-workflow.sh" --attach-scan-evidence'
+
     - id: dagger
       name: Run Rush Delivery
       uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
@@ -276,7 +305,7 @@ runs:
         version: ${{ inputs.dagger-version }}
         verb: ${{ steps.prepare.outputs.verb }}
         module: ${{ steps.prepare.outputs.module }}
-        args: ${{ steps.prepare.outputs.args }}
+        args: ${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}
         workdir: ${{ inputs.workdir }}
         dagger-flags: ${{ inputs.dagger-flags }}
         cloud-token: ${{ inputs.dagger-cloud-token }}
@@ -284,11 +313,11 @@ runs:
         summary-path: ${{ inputs.summary-path }}
 
     - name: Close private scan evidence listener
-      if: ${{ always() && steps.prepare.outputs.scan-evidence-dir != '' }}
+      if: ${{ always() && steps.evidence.outputs.scan-evidence-dir != '' }}
       shell: bash
       env:
-        EVIDENCE_DIR: ${{ steps.prepare.outputs.scan-evidence-dir }}
-        IPC_DIR: ${{ steps.prepare.outputs.scan-evidence-ipc }}
+        EVIDENCE_DIR: ${{ steps.evidence.outputs.scan-evidence-dir }}
+        IPC_DIR: ${{ steps.evidence.outputs.scan-evidence-ipc }}
       run: |
         if [[ ${IPC_DIR} =~ ^/tmp/rd-ipc\.[A-Za-z0-9]{8}$ && -d ${IPC_DIR} && -O ${IPC_DIR} && ! -L ${IPC_DIR} ]]; then
           rm -f -- "${IPC_DIR}/sink.sock"

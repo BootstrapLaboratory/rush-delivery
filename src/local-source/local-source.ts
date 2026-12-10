@@ -10,7 +10,10 @@ import {
 
 import { releasePackages as runReleasePackages } from "../stages/release/release-packages.ts";
 import { validate as runValidate } from "../stages/validate/validate.ts";
-import { workflow as runWorkflow } from "../workflow/workflow.ts";
+import {
+  workflow as runWorkflow,
+  workflowNeedsScanEvidence as probeWorkflowScanEvidence,
+} from "../workflow/workflow.ts";
 
 const REQUIRED_LOCAL_SOURCE_PATHS = [
   { path: ".git", type: ExistsType.DirectoryType },
@@ -50,6 +53,56 @@ export class LocalSource {
   }
 
   /**
+   * Probes the workflow's selected packages to decide if a private receiver is
+   * needed. Accepts the same inputs as workflow; does not build, package or deploy.
+   */
+  @func({ cache: "never" })
+  async workflowNeedsScanEvidence(
+    gitSha: string,
+    eventName: string = "push",
+    forceTargetsJson: string = "[]",
+    prBaseSha: string = "",
+    deployTagPrefix: string = "deploy/prod",
+    artifactPrefix: string = "deploy-target",
+    environment: string = "prod",
+    dryRun: boolean = true,
+    workflowEnvFile?: File,
+    deployEnvFile?: File,
+    releaseEnvFile?: File,
+    releaseTargetsJson: string = "[]",
+    hostWorkspaceDir: string = "",
+    toolchainImageProvider: string = "off",
+    toolchainImagePolicy: string = "lazy",
+    rushCacheProvider: string = "off",
+    rushCachePolicy: string = "lazy",
+    applicationImageProvider: string = "off",
+    dockerSocket?: Socket,
+    runtimeFiles?: Directory,
+    scanEvidenceSocket?: Socket,
+  ): Promise<boolean> {
+    await assertBoundedLocalSource(this.repo, "workflow-needs-scan-evidence");
+
+    return probeWorkflowScanEvidence({
+      toolchainImageProvider,
+      toolchainImagePolicy,
+      scanEvidenceSocket,
+      applicationImageProvider,
+      artifactPrefix,
+      deployEnvFile,
+      deployTagPrefix,
+      dryRun,
+      eventName,
+      forceTargetsJson,
+      gitSha,
+      prBaseSha,
+      releaseEnvFile,
+      repo: this.repo,
+      sourceMode: "local_copy",
+      workflowEnvFile,
+    });
+  }
+
+  /**
    * Runs the release workflow without applying a second static repo filter.
    */
   @func({ cache: "never" })
@@ -75,10 +128,12 @@ export class LocalSource {
     dockerSocket?: Socket,
     runtimeFiles?: Directory,
     scanEvidenceSocket?: Socket,
+    requireScanEvidence: boolean = false,
   ): Promise<string> {
     await assertBoundedLocalSource(this.repo, "workflow");
 
     return runWorkflow({
+      requireScanEvidence,
       scanEvidenceSocket,
       applicationImageProvider,
       artifactPrefix,

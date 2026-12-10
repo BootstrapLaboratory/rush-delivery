@@ -6,10 +6,19 @@ import { validateMetadataContract } from "../metadata/dagger-metadata-contract.t
 import { formatMetadataContractValidationResult } from "../metadata/metadata-contract.ts";
 import {
   requiresRushCacheProviderMetadata,
+  resolveDetectToolchainOptions,
   resolveRushProviderOptions,
 } from "../rush/provider-options.ts";
 import { resolveSource } from "../source/resolve-source.ts";
-import { buildWorkflowSourcePlan } from "../source/source-options.ts";
+import {
+  buildWorkflowSourcePlan,
+  type WorkflowSourceInput,
+} from "../source/source-options.ts";
+import { prepareRushContainer } from "../rush/container.ts";
+import {
+  planWorkflowPackages,
+  selectedWorkflowNeedsScanEvidence,
+} from "./package-selection.ts";
 import { runBuildPackageWorkflow } from "./build-package-runner.ts";
 import { executeNpmPackageRelease } from "../stages/release/release-packages.ts";
 import { loadOptionalNpmReleaseMetadata } from "../stages/release/load-release-metadata.ts";
@@ -26,6 +35,7 @@ const PACKAGE_MANIFEST_PATH = ".dagger/runtime/package-manifest.json";
 
 export type WorkflowInput = {
   scanEvidenceSocket?: Socket;
+  requireScanEvidence?: boolean;
   applicationImageProvider?: string;
   artifactPrefix?: string;
   deployEnvFile?: File;
@@ -109,6 +119,95 @@ function parseJsonResult(source: string): unknown {
   }
 }
 
+type WorkflowEnvFiles = Pick<
+  WorkflowInput,
+  "workflowEnvFile" | "deployEnvFile" | "releaseEnvFile"
+>;
+
+async function workflowSourceEnv(input: WorkflowEnvFiles) {
+  const [workflowEnv, deployEnv, releaseEnv] = await Promise.all([
+    parseOptionalEnvFile(input.workflowEnvFile, "workflow env"),
+    parseOptionalEnvFile(input.deployEnvFile, "deploy env"),
+    parseOptionalEnvFile(input.releaseEnvFile, "release env"),
+  ]);
+  return {
+    deployEnv,
+    releaseEnv,
+    sourceHostEnv: mergeWorkflowSourceEnv(workflowEnv, deployEnv, releaseEnv),
+    workflowEnv,
+  };
+}
+
+async function acquireWorkflowSource(
+  repo: Directory | undefined,
+  sourcePlan: ReturnType<typeof buildWorkflowSourcePlan>,
+  sourceHostEnv: Record<string, string>,
+) {
+  const sourceRepo = await resolveSource(sourcePlan, {
+    hostEnv: sourceHostEnv,
+    repo,
+  });
+  const deployMetadataExists = await sourceRepo.exists(servicesMeshPath, {
+    expectedType: ExistsType.RegularType,
+  });
+  return { sourceRepo, deployMetadataExists };
+}
+
+/** Read-only planning; never resolves a publishing provider or runs the lifecycle. */
+export async function workflowNeedsScanEvidence(
+  input: WorkflowSourceInput &
+    WorkflowEnvFiles &
+    Pick<
+      WorkflowInput,
+      | "applicationImageProvider"
+      | "artifactPrefix"
+      | "dryRun"
+      | "eventName"
+      | "forceTargetsJson"
+      | "repo"
+      | "scanEvidenceSocket"
+      | "toolchainImagePolicy"
+      | "toolchainImageProvider"
+    >,
+): Promise<boolean> {
+  const dryRun = input.dryRun ?? true;
+  const provider = input.applicationImageProvider ?? "off";
+  if (dryRun || provider === "off" || input.scanEvidenceSocket !== undefined) {
+    return false;
+  }
+  const sourcePlan = buildWorkflowSourcePlan(input);
+  // Only private Git acquisition or the opted-in toolchain registry reads
+  // host values. No host variables are installed in the Detect process.
+  const sourceHostEnv =
+    (sourcePlan.mode === "git" && sourcePlan.auth !== undefined) ||
+    (input.toolchainImageProvider ?? "off") !== "off"
+      ? (await workflowSourceEnv(input)).sourceHostEnv
+      : {};
+  const { sourceRepo, deployMetadataExists } = await acquireWorkflowSource(
+    input.repo,
+    sourcePlan,
+    sourceHostEnv,
+  );
+  if (!deployMetadataExists) {
+    return false;
+  }
+  const { packageTargets } = await planWorkflowPackages(
+    sourceRepo,
+    await prepareRushContainer(sourceRepo, {
+      ...(await resolveDetectToolchainOptions(sourceRepo, input)),
+      hostEnv: sourceHostEnv,
+    }),
+    {
+      artifactPrefix: input.artifactPrefix ?? "deploy-target",
+      deployTagPrefix: input.deployTagPrefix ?? "deploy/prod",
+      eventName: input.eventName ?? "push",
+      forceTargetsJson: input.forceTargetsJson ?? "[]",
+      prBaseSha: input.prBaseSha ?? "",
+    },
+  );
+  return selectedWorkflowNeedsScanEvidence(packageTargets, dryRun, provider);
+}
+
 export async function workflow(input: WorkflowInput): Promise<string> {
   const {
     applicationImageProvider = "off",
@@ -123,70 +222,36 @@ export async function workflow(input: WorkflowInput): Promise<string> {
     gitSha,
     hostWorkspaceDir = "",
     prBaseSha = "",
-    releaseEnvFile,
     releaseTargetsJson = "[]",
-    repo,
     runtimeFiles,
     rushCachePolicy = "lazy",
     rushCacheProvider = "off",
-    sourceAuthTokenEnv = "",
-    sourceAuthUsername = "",
-    sourceMode = "local_copy",
-    sourceRef = "",
-    sourceRepositoryUrl = "",
     toolchainImagePolicy = "lazy",
     toolchainImageProvider = "off",
-    workflowEnvFile,
   } = input;
 
   logSection("Release workflow");
-  const workflowHostEnv = await parseOptionalEnvFile(
-    workflowEnvFile,
-    "workflow env",
-  );
-  const deployOverlayEnv = await parseOptionalEnvFile(
-    deployEnvFile,
-    "deploy env",
-  );
-  const releaseOverlayEnv = await parseOptionalEnvFile(
-    releaseEnvFile,
-    "release env",
-  );
+  const { workflowEnv, deployEnv, releaseEnv, sourceHostEnv } =
+    await workflowSourceEnv(input);
   const deployHostEnv = mergeWorkflowEnvOverlay(
-    workflowHostEnv,
-    deployOverlayEnv,
+    workflowEnv,
+    deployEnv,
     "deploy env",
   );
   const releaseHostEnv = mergeWorkflowEnvOverlay(
-    workflowHostEnv,
-    releaseOverlayEnv,
+    workflowEnv,
+    releaseEnv,
     "release env",
   );
-  const sourceHostEnv = mergeWorkflowSourceEnv(
-    workflowHostEnv,
-    deployOverlayEnv,
-    releaseOverlayEnv,
-  );
   const requestedReleaseTargets = parseReleaseTargets(releaseTargetsJson);
-  const sourcePlan = buildWorkflowSourcePlan({
-    sourceAuthTokenEnv,
-    sourceAuthUsername,
-    deployTagPrefix,
-    gitSha,
-    prBaseSha,
-    sourceMode,
-    sourceRef,
-    sourceRepositoryUrl,
-  });
+  const sourcePlan = buildWorkflowSourcePlan(input);
   logSection("Source acquisition");
   console.log(`[source] mode=${sourcePlan.mode}`);
-  const sourceRepo = await resolveSource(sourcePlan, {
-    hostEnv: sourceHostEnv,
-    repo,
-  });
-  const deployMetadataExists = await sourceRepo.exists(servicesMeshPath, {
-    expectedType: ExistsType.RegularType,
-  });
+  const { sourceRepo, deployMetadataExists } = await acquireWorkflowSource(
+    input.repo,
+    sourcePlan,
+    sourceHostEnv,
+  );
   const requireDeployMetadata =
     deployMetadataExists || requestedReleaseTargets.length === 0;
 
@@ -238,6 +303,7 @@ export async function workflow(input: WorkflowInput): Promise<string> {
       applicationImageProvider,
       buildHostEnv: deployHostEnv,
       scanEvidenceSocket: input.scanEvidenceSocket,
+      requireScanEvidence: input.requireScanEvidence,
       gitSha,
       hostEnv: sourceHostEnv,
       npmReleaseDefinition,

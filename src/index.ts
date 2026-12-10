@@ -21,7 +21,10 @@ import { packageDeployTargets } from "./stages/package-stage/package-deploy-targ
 import { parseReleaseTargets } from "./planning/parse-release-targets.ts";
 import { validate as validateRelease } from "./stages/validate/validate.ts";
 import { releasePackages as runReleasePackages } from "./stages/release/release-packages.ts";
-import { workflow as runWorkflow } from "./workflow/workflow.ts";
+import {
+  workflow as runWorkflow,
+  workflowNeedsScanEvidence as probeWorkflowScanEvidence,
+} from "./workflow/workflow.ts";
 import { selfCheck as runSelfCheck } from "./self-check/self-check.ts";
 import {
   assertMetadataContract,
@@ -235,6 +238,67 @@ export class RushDelivery {
   }
 
   /**
+   * Probes the workflow's selected packages to decide if a private receiver is
+   * needed. Accepts the same inputs as workflow; does not build, package or deploy.
+   */
+  @func({ cache: "never" })
+  async workflowNeedsScanEvidence(
+    gitSha: string,
+    eventName: string = "push",
+    forceTargetsJson: string = "[]",
+    prBaseSha: string = "",
+    deployTagPrefix: string = "deploy/prod",
+    artifactPrefix: string = "deploy-target",
+    environment: string = "prod",
+    dryRun: boolean = true,
+    workflowEnvFile?: File,
+    deployEnvFile?: File,
+    releaseEnvFile?: File,
+    releaseTargetsJson: string = "[]",
+    hostWorkspaceDir: string = "",
+    toolchainImageProvider: string = "off",
+    toolchainImagePolicy: string = "lazy",
+    rushCacheProvider: string = "off",
+    rushCachePolicy: string = "lazy",
+    applicationImageProvider: string = "off",
+    sourceMode: string = "local_copy",
+    sourceRepositoryUrl: string = "",
+    sourceRef: string = "",
+    sourceAuthTokenEnv: string = "",
+    sourceAuthUsername: string = "",
+    dockerSocket?: Socket,
+    @argument({
+      ignore: ["**/node_modules", ".trunk/out", ".trunk/logs"],
+    })
+    repo?: Directory,
+    runtimeFiles?: Directory,
+    scanEvidenceSocket?: Socket,
+  ): Promise<boolean> {
+    return probeWorkflowScanEvidence({
+      toolchainImageProvider,
+      toolchainImagePolicy,
+      scanEvidenceSocket,
+      repo,
+      gitSha,
+      eventName,
+      forceTargetsJson,
+      prBaseSha,
+      deployTagPrefix,
+      artifactPrefix,
+      dryRun,
+      workflowEnvFile,
+      deployEnvFile,
+      releaseEnvFile,
+      applicationImageProvider,
+      sourceMode,
+      sourceRepositoryUrl,
+      sourceRef,
+      sourceAuthTokenEnv,
+      sourceAuthUsername,
+    });
+  }
+
+  /**
    * Runs the deploy-oriented workflow as one Dagger composition: detect, build, package, then deploy.
    */
   @func({ cache: "never" })
@@ -269,8 +333,10 @@ export class RushDelivery {
     repo?: Directory,
     runtimeFiles?: Directory,
     scanEvidenceSocket?: Socket,
+    requireScanEvidence: boolean = false,
   ): Promise<string> {
     return runWorkflow({
+      requireScanEvidence,
       scanEvidenceSocket,
       repo,
       gitSha,

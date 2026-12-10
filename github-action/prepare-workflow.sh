@@ -128,6 +128,57 @@ shell_quote_args() {
 
 runner_temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 action_temp="${runner_temp}/rush-delivery-action"
+
+# This phase runs only after a successful Dagger planning step. It has no
+# workflow credentials and never evaluates Dagger output as shell code.
+if [[ ${1-} == --attach-scan-evidence ]]; then
+	# dagger-for-github includes a final newline in its multiline output.
+	case "${RD_NEEDS_EVIDENCE-}" in
+	false | $'false\n') exit 0 ;;
+	true | $'true\n') ;;
+	*) die "invalid scan evidence selection result" ;;
+	esac
+	case "${RD_WORKFLOW_VERB-}" in
+	call | shell) ;;
+	*) die "invalid workflow invocation for scan evidence" ;;
+	esac
+	evidence_parent="$(realpath -e -- "${INPUT_SCAN_EVIDENCE_ROOT:-${runner_temp}}")"
+	source_paths=("${GITHUB_WORKSPACE:-.}" "${INPUT_REPO:-.}" "${INPUT_RUNTIME_FILES:-${action_temp}/runtime-files}")
+	# The CLI may resolve relative host arguments from a different workdir.
+	for source_path in "${INPUT_REPO-}" "${INPUT_RUNTIME_FILES-}"; do
+		if [[ -n ${source_path} && ${source_path} != /* ]]; then
+			source_paths+=("${INPUT_WORKDIR:-.}/${source_path}")
+		fi
+	done
+	for source_path in "${source_paths[@]}"; do
+		source_path="$(realpath -m -- "${source_path}")"
+		[[ ${evidence_parent}/ != "${source_path%/}/"* ]] || die "evidence storage must be outside source and runtime directories"
+	done
+	evidence_dir="$(mktemp -d -- "${evidence_parent}/rd-scan.XXXXXXXX")"
+	write_output scan-evidence-dir "${evidence_dir}"
+	evidence_ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
+	write_output scan-evidence-ipc "${evidence_ipc}"
+	env -i PATH="${PATH}" "${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" --serve-scan-evidence "${evidence_dir}" "${evidence_ipc}" </dev/null >/dev/null 2>&1 &
+	listener=$!
+	for ((attempt = 0; attempt < 100; attempt++)); do
+		[[ ! -S ${evidence_ipc}/sink.sock ]] || break
+		kill -0 "${listener}" 2>/dev/null || break
+		sleep 0.05
+	done
+	[[ -S ${evidence_ipc}/sink.sock ]] || die "private evidence listener failed to start"
+	if [[ ${RD_WORKFLOW_VERB} == shell ]]; then
+		[[ ${RD_WORKFLOW_ARGS} == "${action_temp}/dagger-shell" ]] || die "unexpected bounded workflow invocation"
+		workflow_script="$(<"${RD_WORKFLOW_ARGS}")"
+		# The substitution is Dagger Shell syntax, never a host shell command.
+		# shellcheck disable=SC2016
+		printf '%s --scan-evidence-socket=$(host | unix-socket %s)\n' "${workflow_script}" "${evidence_ipc}/sink.sock" >"${RD_WORKFLOW_ARGS}"
+		write_output args "${RD_WORKFLOW_ARGS}"
+	else
+		write_output args "${RD_WORKFLOW_ARGS} --scan-evidence-socket=${evidence_ipc}/sink.sock"
+	fi
+	exit 0
+fi
+
 mkdir -p "${action_temp}"
 
 module="${INPUT_MODULE:-${GITHUB_ACTION_PATH}}"
@@ -313,28 +364,6 @@ workflow)
 	if [[ -n ${docker_socket} ]]; then
 		args+=("--docker-socket=${docker_socket}")
 	fi
-	if [[ ${dry_run} == false && ${application_image_provider} != off ]]; then
-		evidence_parent="$(realpath -e -- "${INPUT_SCAN_EVIDENCE_ROOT:-${runner_temp}}")"
-		for source_path in "${GITHUB_WORKSPACE:-.}" "${repo_input:-.}" "${runtime_files}"; do
-			source_path="$(realpath -m -- "${source_path}")"
-			[[ ${evidence_parent}/ != "${source_path%/}/"* ]] || die "evidence storage must be outside source and runtime directories"
-		done
-		evidence_dir="$(mktemp -d -- "${evidence_parent}/rd-scan.XXXXXXXX")"
-		# The durable reports may live under an arbitrarily long runner path.
-		# Pass only this fresh IPC directory to the always-run cleanup step.
-		write_output scan-evidence-dir "${evidence_dir}"
-		evidence_ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
-		write_output scan-evidence-ipc "${evidence_ipc}"
-		env -i PATH="${PATH}" "${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" --serve-scan-evidence "${evidence_dir}" "${evidence_ipc}" </dev/null >/dev/null 2>&1 &
-		listener=$!
-		for ((attempt = 0; attempt < 100; attempt++)); do
-			[[ ! -S ${evidence_ipc}/sink.sock ]] || break
-			kill -0 "${listener}" 2>/dev/null || break
-			sleep 0.05
-		done
-		[[ -S ${evidence_ipc}/sink.sock ]] || die "private evidence listener failed to start"
-		args+=("--scan-evidence-socket=${evidence_ipc}/sink.sock")
-	fi
 	;;
 validate)
 	args=(
@@ -373,33 +402,44 @@ releasePackages | release-packages)
 	;;
 esac
 
-dagger_shell=""
-dagger_verb="call"
-if [[ ${bounded_local_copy} == "true" ]]; then
-	bounded_repo="${repo_input:-${GITHUB_WORKSPACE:-.}}"
-	launcher_args=(
-		"--emit-shell"
-		"--module=${module}"
-		"--repo=${bounded_repo}"
-		"--source-import-policy=${source_import_policy}"
-		"--source-import-ignore-file=${source_import_ignore_file}"
-	)
-	if [[ -n ${INPUT_EXTRA_ARGS-} ]]; then
-		launcher_args+=("--trusted-extra-args=${INPUT_EXTRA_ARGS}")
+# Build the probe and real invocation from the same argument array, including
+# the effective Git source or bounded import policy and trusted extra args.
+if [[ ${bounded_local_copy} == true ]]; then dagger_verb=shell; else dagger_verb=call; fi
+render_invocation() {
+	local shell_filename="$1"
+	shift
+	if [[ ${bounded_local_copy} == "true" ]]; then
+		local bounded_repo="${repo_input:-${GITHUB_WORKSPACE:-.}}" dagger_shell
+		local -a launcher_args=(
+			"--emit-shell"
+			"--module=${module}"
+			"--repo=${bounded_repo}"
+			"--source-import-policy=${source_import_policy}"
+			"--source-import-ignore-file=${source_import_ignore_file}"
+		)
+		if [[ -n ${INPUT_EXTRA_ARGS-} ]]; then
+			launcher_args+=("--trusted-extra-args=${INPUT_EXTRA_ARGS}")
+		fi
+		launcher_args+=("--" "$@")
+		dagger_shell="$("${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" "${launcher_args[@]}")" || return "$?"
+		local dagger_shell_file="${action_temp}/${shell_filename}"
+		printf '%s\n' "${dagger_shell}" >"${dagger_shell_file}" || return "$?"
+		chmod 0600 "${dagger_shell_file}" || return "$?"
+		printf '%s' "${dagger_shell_file}"
+	else
+		shell_quote_args "$@"
+		if [[ -n ${INPUT_EXTRA_ARGS-} ]]; then
+			printf ' %s' "${INPUT_EXTRA_ARGS}"
+		fi
 	fi
-	launcher_args+=("--" "${args[@]}")
-	dagger_shell="$("${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" "${launcher_args[@]}")"
-	dagger_shell_file="${action_temp}/dagger-shell"
-	printf '%s\n' "${dagger_shell}" >"${dagger_shell_file}"
-	chmod 0600 "${dagger_shell_file}"
-	dagger_verb="shell"
-	call_args="${dagger_shell_file}"
-else
-	call_args="$(shell_quote_args "${args[@]}")"
-	if [[ -n ${INPUT_EXTRA_ARGS-} ]]; then
-		call_args="${call_args} ${INPUT_EXTRA_ARGS}"
-	fi
+}
+
+if [[ ${entrypoint} == workflow && (-n ${INPUT_EXTRA_ARGS-} || (${application_image_provider} != off && ${dry_run} =~ ^(0|[Ff]|false|False|FALSE)$)) ]]; then
+	probe_args="$(render_invocation dagger-selection workflow-needs-scan-evidence "${args[@]:1}")"
+	write_output probe-args "${probe_args}"
+	args+=(--require-scan-evidence=true)
 fi
+call_args="$(render_invocation dagger-shell "${args[@]}")"
 
 write_output module "${module}"
 write_output verb "${dagger_verb}"

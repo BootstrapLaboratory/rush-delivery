@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
@@ -39,8 +39,8 @@ function parseGithubOutput(contents: string): Record<string, string> {
   return outputs;
 }
 
-function runPrepare(env: Record<string, string>) {
-  const result = spawnSync("bash", [scriptPath], {
+function runPrepare(env: Record<string, string>, ...args: string[]) {
+  const result = spawnSync("bash", [scriptPath, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: {
@@ -57,8 +57,13 @@ test("action metadata defines a composite action over dagger-for-github", () => 
     readFileSync(path.join(repoRoot, "action.yml"), "utf8"),
   ) as {
     inputs: Record<string, { default?: string }>;
+    outputs: Record<string, { value: string }>;
     runs: {
       steps: Array<{
+        id?: string;
+        if?: string;
+        run?: string;
+        env?: Record<string, string>;
         uses?: string;
         with?: Record<string, string>;
       }>;
@@ -82,18 +87,63 @@ test("action metadata defines a composite action over dagger-for-github", () => 
   );
   assert.equal(metadata.inputs["dagger-version"].default, "v0.21.12");
   assert.equal(metadata.runs.using, "composite");
-  assert.ok(
-    metadata.runs.steps.some(
-      (step) =>
-        step.uses ===
-        "dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77",
-    ),
+  const steps = metadata.runs.steps;
+  const daggerStep = steps.find((step) => step.id === "dagger");
+  const probe = steps.find((step) => step.id === "selection");
+  const evidence = steps.find((step) => step.id === "evidence");
+  assert.ok(probe && evidence && daggerStep);
+  assert.ok(steps.indexOf(probe) < steps.indexOf(evidence));
+  assert.ok(steps.indexOf(evidence) < steps.indexOf(daggerStep));
+  for (const step of [probe, daggerStep]) {
+    assert.equal(
+      step.uses,
+      "dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77",
+    );
+    assert.equal(step.with?.verb, "${{ steps.prepare.outputs.verb }}");
+    assert.equal(step.with?.module, "${{ steps.prepare.outputs.module }}");
+    assert.equal(step.with?.version, "${{ inputs.dagger-version }}");
+    assert.equal(step.with?.workdir, "${{ inputs.workdir }}");
+  }
+  assert.match(probe.if ?? "", /steps\.prepare\.outputs\.probe-args != ''/);
+  assert.equal(probe.with?.args, "${{ steps.prepare.outputs.probe-args }}");
+  assert.ok(evidence.if);
+  // Invalid/missing probe output must reach attach's strict parser; treating
+  // it as false in a GitHub expression would bypass the failure locally tested below.
+  assert.doesNotMatch(evidence.if, /steps\.selection\.outputs\.output/);
+  assert.match(
+    evidence.run ?? "",
+    /prepare-workflow\.sh.*--attach-scan-evidence/,
   );
-  const daggerStep = metadata.runs.steps.find(
-    (step) => step.uses !== undefined,
+  assert.equal(
+    evidence.env?.RD_NEEDS_EVIDENCE,
+    "${{ steps.selection.outputs.output }}",
   );
-  assert.equal(daggerStep?.with?.verb, "${{ steps.prepare.outputs.verb }}");
-  assert.equal(daggerStep?.with?.args, "${{ steps.prepare.outputs.args }}");
+  assert.equal(
+    evidence.env?.RD_WORKFLOW_ARGS,
+    "${{ steps.prepare.outputs.args }}",
+  );
+  assert.equal(
+    evidence.env?.RD_WORKFLOW_VERB,
+    "${{ steps.prepare.outputs.verb }}",
+  );
+  assert.equal(
+    daggerStep.with?.args,
+    "${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}",
+  );
+  assert.equal(
+    metadata.outputs["scan-evidence-dir"].value,
+    "${{ steps.evidence.outputs.scan-evidence-dir }}",
+  );
+  const cleanup = steps.find((step) => step.env?.IPC_DIR);
+  assert.match(cleanup?.if ?? "", /always\(\)/);
+  assert.equal(
+    cleanup?.env?.IPC_DIR,
+    "${{ steps.evidence.outputs.scan-evidence-ipc }}",
+  );
+  assert.equal(
+    cleanup?.env?.EVIDENCE_DIR,
+    "${{ steps.evidence.outputs.scan-evidence-dir }}",
+  );
   assert.equal(daggerStep?.with?.shell, undefined);
 });
 
@@ -126,6 +176,12 @@ test("prepare workflow emits bounded local-copy Dagger Shell through the shared 
   assert.equal(result.status, 0, result.stderr);
   const outputs = parseGithubOutput(await readFile(outputPath, "utf8"));
   assert.equal(outputs.verb, "shell");
+  // Trusted raw arguments can override the typed inputs. Dagger, not the
+  // preparer's shell, determines their effective selection.
+  assert.match(
+    await readFile(outputs["probe-args"], "utf8"),
+    /workflow-needs-scan-evidence/u,
+  );
   assert.equal(
     outputs.args,
     path.join(tempDir, "rush-delivery-action/dagger-shell"),
@@ -239,12 +295,11 @@ test("prepare workflow writes deploy env, runtime files, and Dagger args", async
   assert.match(outputs.args, /--dry-run=false/);
   assert.match(outputs.args, /--release-targets-json=/);
   assert.match(outputs.args, /--application-image-provider=release/);
-  assert.ok(outputs.args.includes("--scan-evidence-socket="));
-  assert.equal((await stat(outputs["scan-evidence-dir"])).mode & 0o777, 0o700);
-  const ipc = outputs["scan-evidence-ipc"];
-  assert.notEqual(ipc, outputs["scan-evidence-dir"]);
-  await rm(path.join(ipc, "sink.sock"));
-  await rm(ipc, { recursive: true });
+  assert.doesNotMatch(outputs.args, /--scan-evidence-socket=/);
+  assert.match(outputs.args, /--require-scan-evidence=true/);
+  assert.match(outputs["probe-args"], /^workflow-needs-scan-evidence /);
+  assert.ok(!outputs["scan-evidence-dir"]);
+  assert.ok(!outputs["scan-evidence-ipc"]);
   assert.match(outputs.args, /--workflow-env-file=/);
   assert.match(outputs.args, /--source-mode=git/);
   assert.match(
@@ -375,6 +430,7 @@ test("prepare release-packages entrypoint writes release env and Dagger args", a
 
   const outputs = parseGithubOutput(await readFile(outputPath, "utf8"));
   assert.match(outputs.args, /^release-packages /);
+  assert.ok(!outputs["probe-args"]);
   assert.match(
     outputs.args,
     /--git-sha=1234567890abcdef1234567890abcdef12345678/,
@@ -438,6 +494,7 @@ test("prepare validate entrypoint writes source-aware Dagger args", async () => 
 
   const outputs = parseGithubOutput(await readFile(outputPath, "utf8"));
   assert.match(outputs.args, /^validate /);
+  assert.ok(!outputs["probe-args"]);
   assert.match(
     outputs.args,
     /--git-sha=1234567890abcdef1234567890abcdef12345678/,
@@ -493,4 +550,247 @@ test("prepare workflow rejects runtime file destinations that escape the bundle"
   assert.match(result.stderr, /must stay inside runtime-files/);
 
   await rm(tempDir, { force: true, recursive: true });
+});
+
+test("Action probes the same Git, bounded or legacy selection and attaches a receiver only on true", async (t) => {
+  for (const mode of ["git", "bounded", "legacy"] as const) {
+    await t.test(mode, async (t) => {
+      const temp = mkdtempSync(path.join(tmpdir(), "rd-action-probe-"));
+      t.after(() => rm(temp, { recursive: true, force: true }));
+      const repo = path.join(temp, "checkout with spaces");
+      const storage = path.join(temp, "storage");
+      await Promise.all([
+        mkdir(storage),
+        mkdir(path.join(repo, ".dagger"), { recursive: true }),
+        mkdir(path.join(repo, ".git"), { recursive: true }),
+      ]);
+      writeFileSync(path.join(repo, "rush.json"), "{}\n");
+      writeFileSync(
+        path.join(repo, ".dagger/source-import.ignore"),
+        "private.generated\n",
+      );
+      const prepareOutput = path.join(temp, "prepare-output");
+      const env: Record<string, string> = {
+        GITHUB_ACTION_PATH: repoRoot,
+        GITHUB_OUTPUT: prepareOutput,
+        GITHUB_WORKSPACE: repo,
+        GITHUB_SHA: "1234567890abcdef1234567890abcdef12345678",
+        RUNNER_TEMP: temp,
+        INPUT_APPLICATION_IMAGE_PROVIDER: "private",
+        INPUT_DRY_RUN: "false",
+        INPUT_EVENT_NAME: "workflow_call",
+        INPUT_FORCE_TARGETS_JSON: '["server"]',
+        INPUT_EXTRA_ARGS: "--environment=trusted",
+        INPUT_DEPLOY_TAG_PREFIX: "custom/tag",
+        INPUT_SOURCE_MODE: mode === "git" ? "git" : "local_copy",
+        INPUT_SOURCE_IMPORT_POLICY: mode === "legacy" ? "legacy" : "bounded",
+        INPUT_SCAN_EVIDENCE_ROOT: repo,
+        INPUT_WORKFLOW_ENV: "PRIVATE_SENTINEL=synthetic-only",
+        ...(mode === "git"
+          ? {
+              INPUT_SOURCE_REPOSITORY_URL: "https://git.example/owner/repo.git",
+              INPUT_SOURCE_REF: "refs/heads/main",
+            }
+          : { INPUT_REPO: repo }),
+      };
+      const prep = runPrepare(env);
+      assert.equal(prep.status, 0, prep.stderr);
+      const outputs = parseGithubOutput(await readFile(prepareOutput, "utf8"));
+      const shell = mode === "bounded";
+      assert.equal(outputs.verb, shell ? "shell" : "call");
+      const argsText = (value: string) =>
+        shell ? readFile(value, "utf8") : value;
+      const workflow = await argsText(outputs.args);
+      const probe = await argsText(outputs["probe-args"]);
+      assert.match(workflow, /--require-scan-evidence=true/u);
+      // Shell literals keep their quotes; Git/legacy args use Bash %q. Both
+      // cold and hot paths must bind the same inputs and trusted extras.
+      assert.equal(
+        probe,
+        workflow
+          .replace(/\bworkflow (?=.)/u, "workflow-needs-scan-evidence ")
+          .replace(/ '?--require-scan-evidence=true'?/u, ""),
+      );
+      if (shell) {
+        assert.match(
+          probe,
+          /local-source --repo=\$repo \| workflow-needs-scan-evidence/u,
+        );
+        assert.match(probe, /--exclude='private\.generated'/u);
+      }
+      if (mode === "git") {
+        assert.match(
+          probe,
+          /--source-repository-url=https:\/\/git\.example\/owner\/repo\.git/u,
+        );
+        assert.doesNotMatch(probe, /--repo=/u);
+      }
+      assert.ok(!outputs["scan-evidence-dir"] && !outputs["scan-evidence-ipc"]);
+
+      async function attach(id: string, value: string, root: string) {
+        const outputPath = path.join(temp, id);
+        writeFileSync(outputPath, "");
+        const proc = runPrepare(
+          {
+            GITHUB_ACTION_PATH: repoRoot,
+            GITHUB_WORKSPACE: repo,
+            RUNNER_TEMP: temp,
+            GITHUB_OUTPUT: outputPath,
+            INPUT_REPO: env.INPUT_REPO ?? "",
+            INPUT_RUNTIME_FILES: outputs["runtime-files"],
+            INPUT_SCAN_EVIDENCE_ROOT: root,
+            RD_NEEDS_EVIDENCE: value,
+            RD_WORKFLOW_VERB: outputs.verb,
+            RD_WORKFLOW_ARGS: outputs.args,
+          },
+          "--attach-scan-evidence",
+        );
+        return {
+          proc,
+          attached: parseGithubOutput(await readFile(outputPath, "utf8")),
+        };
+      }
+
+      const no = await attach("no", "false\n", repo);
+      assert.equal(no.proc.status, 0, no.proc.stderr);
+      assert.ok(
+        !no.attached["scan-evidence-dir"] && !no.attached["scan-evidence-ipc"],
+      );
+      assert.equal(await argsText(no.attached.args || outputs.args), workflow);
+      assert.ok(
+        !(await readdir(repo)).some((name) => name.startsWith("rd-scan.")),
+      );
+      const denied = await attach("denied", "true", repo);
+      assert.notEqual(denied.proc.status, 0);
+      assert.match(denied.proc.stderr, /outside .*source/u);
+      assert.ok(!denied.attached["scan-evidence-dir"]);
+
+      const { proc, attached } = await attach("yes", "true\n", storage);
+      const ipc = attached["scan-evidence-ipc"];
+      if (ipc) {
+        assert.match(ipc, /^\/tmp\/rd-ipc\.[A-Za-z0-9]{8}$/u);
+        t.after(() => rm(ipc, { recursive: true, force: true }));
+      }
+      assert.equal(proc.status, 0, proc.stderr);
+      const durable = attached["scan-evidence-dir"];
+      assert.equal(path.dirname(durable), storage);
+      assert.equal((await stat(durable)).mode & 0o777, 0o700);
+      assert.notEqual(ipc, durable);
+      const socket = path.join(ipc, "sink.sock");
+      assert.ok((await stat(socket)).isSocket());
+      const actual = await argsText(attached.args);
+      assert.equal(actual.split("--scan-evidence-socket=").length, 2);
+      assert.ok(actual.includes(socket));
+      assert.doesNotMatch(actual, /workflow-needs-scan-evidence/u);
+      assert.match(actual, /--require-scan-evidence=true/u);
+      assert.doesNotMatch(actual, /synthetic-only/u);
+      assert.match(
+        await readFile(outputs["workflow-env-file"], "utf8"),
+        /PRIVATE_SENTINEL=synthetic-only/u,
+      );
+    });
+  }
+});
+
+test("Action refuses evidence storage inside source or runtime inputs relative to the CLI workdir", async (t) => {
+  const temp = mkdtempSync(path.join(tmpdir(), "rd-action-workdir-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const repo = path.join(temp, "workdir", "consumer");
+  await mkdir(repo, { recursive: true });
+  for (const input of ["INPUT_REPO", "INPUT_RUNTIME_FILES"]) {
+    const result = runPrepare(
+      {
+        GITHUB_WORKSPACE: path.join(temp, "checkout"),
+        INPUT_SCAN_EVIDENCE_ROOT: repo,
+        [input]: "consumer",
+        INPUT_WORKDIR: path.dirname(repo),
+        RD_NEEDS_EVIDENCE: "true",
+        RD_WORKFLOW_VERB: "call",
+        RD_WORKFLOW_ARGS: "workflow",
+      },
+      "--attach-scan-evidence",
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /outside .*source/u);
+    assert.deepEqual(await readdir(repo), []);
+  }
+});
+
+test("Action fails closed on malformed or missing selection output without disclosing it", async (t) => {
+  const temp = mkdtempSync(path.join(tmpdir(), "rd-action-decision-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  for (const value of [
+    undefined,
+    "",
+    "TRUE",
+    " true",
+    "false\nprivate-sentinel",
+    "true false",
+  ]) {
+    const output = path.join(temp, "output");
+    writeFileSync(output, "");
+    const result = runPrepare(
+      {
+        GITHUB_ACTION_PATH: repoRoot,
+        GITHUB_OUTPUT: output,
+        GITHUB_WORKSPACE: temp,
+        RUNNER_TEMP: temp,
+        INPUT_SCAN_EVIDENCE_ROOT: temp,
+        RD_WORKFLOW_VERB: "call",
+        RD_WORKFLOW_ARGS: "workflow --git-sha=local",
+        ...(value === undefined ? {} : { RD_NEEDS_EVIDENCE: value }),
+      },
+      "--attach-scan-evidence",
+    );
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stderr + result.stdout, /private-sentinel/u);
+    assert.ok(
+      !parseGithubOutput(await readFile(output, "utf8"))["scan-evidence-dir"],
+    );
+  }
+  assert.ok(!(await readdir(temp)).some((name) => name.startsWith("rd-scan.")));
+});
+
+test("Action preserves a caller-owned socket; dry-run and provider-off use no probe", async (t) => {
+  const temp = mkdtempSync(path.join(tmpdir(), "rd-action-bypass-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const cases: Record<string, Record<string, string>> = {
+    supplied: {
+      INPUT_EXTRA_ARGS: "--scan-evidence-socket=/caller/private.sock",
+    },
+    dry: { INPUT_DRY_RUN: "true" },
+    off: { INPUT_APPLICATION_IMAGE_PROVIDER: "off" },
+  };
+  for (const [label, extras] of Object.entries(cases)) {
+    const output = path.join(temp, label);
+    const result = runPrepare({
+      GITHUB_ACTION_PATH: repoRoot,
+      GITHUB_OUTPUT: output,
+      GITHUB_WORKSPACE: temp,
+      RUNNER_TEMP: temp,
+      GITHUB_SHA: "1234567890abcdef1234567890abcdef12345678",
+      INPUT_SOURCE_MODE: "git",
+      INPUT_SCAN_EVIDENCE_ROOT: temp,
+      INPUT_APPLICATION_IMAGE_PROVIDER: "private",
+      INPUT_DRY_RUN: "false",
+      ...extras,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const prepared = parseGithubOutput(await readFile(output, "utf8"));
+    assert.ok(!prepared["scan-evidence-dir"] && !prepared["scan-evidence-ipc"]);
+    if (label === "supplied") {
+      assert.match(
+        prepared.args,
+        /--scan-evidence-socket=\/caller\/private\.sock/u,
+      );
+      if (prepared["probe-args"])
+        assert.match(
+          prepared["probe-args"],
+          /--scan-evidence-socket=\/caller\/private\.sock/u,
+        );
+    } else {
+      assert.ok(!prepared["probe-args"]);
+      assert.doesNotMatch(prepared.args, /--scan-evidence-socket=/u);
+    }
+  }
 });

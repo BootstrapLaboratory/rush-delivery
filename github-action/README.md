@@ -1,0 +1,33 @@
+# Launcher checksums
+
+The [source launcher](rush-delivery-local) doubles as the standalone asset.
+The [checksum manifest](launcher-checksums.json) distinguishes the bytes in
+this checkout (`bundled`) from an already published download. Both can be
+checked offline in a source archive without Git history.
+
+For an unreleased launcher change, set `bundled` to `unreleased` and record
+the result of `sha256sum github-action/rush-delivery-local` under that key.
+Keep existing versioned hashes and the install instructions for the
+[released launcher](../docs/local-copy-source-imports.md) unchanged.
+
+In the unreleased source, the launcher and Action consult the workflow's
+target selection before starting automatic private scan recovery. A live
+filesystem-only run with a globally named OCI provider does not need an
+evidence directory or receiver. If the selection changes to live OCI after
+the probe, the workflow stops before packaging instead of proceeding without
+the required socket. Rerun against the intended source and deploy tags. Use
+the launcher and module from the **same checkout** to test this fix; downloading
+the v0.10.1 asset still gives the released behavior.
+
+Prefer typed inputs. When using the trusted `extra-args` escape hatch, pass
+only additional flags and side-effect-free values: the probe and the real
+workflow can evaluate them separately. Run commands with side effects in
+their own CI step, not in an argument substitution. The framework executes
+Build, Package and Deploy only in the workflow, never in the probe.
+
+For a release, key the final checksum by its exact tag, set `bundled` to that
+tag and remove the `unreleased` entry. Update the install guide and the
+[OCI tutorial](../docs/tutorial/oci-application-images/README.md) to use the
+same tag and checksum. Run `npm test` before tagging. After publication the
+[release smoke](../.github/workflows/release-smoke.yml) checks the downloaded
+asset byte-for-byte against the tagged launcher.
