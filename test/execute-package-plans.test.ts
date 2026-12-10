@@ -10,6 +10,7 @@ import type { PackageActionPlan } from "../src/stages/package-stage/package-acti
 const daggerStubSource = `
 export class Container {}
 export class Directory {}
+export const ReturnType = { Any: "ANY" };
 export const ExistsType = {
   DirectoryType: "DIRECTORY_TYPE",
   RegularType: "REGULAR_TYPE",
