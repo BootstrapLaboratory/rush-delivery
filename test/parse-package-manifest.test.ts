@@ -54,6 +54,24 @@ function publishedOciArtifact() {
   };
 }
 
+test("reads prior scan evidence unchanged and only accepts the explicit allow exception", () => {
+  for (const setting of [undefined, "allow", "block", "typo", null]) {
+    const artifact = publishedOciArtifact();
+    if (setting !== undefined)
+      Object.assign(artifact.evidence.scan, { on_unknown: setting });
+    const input = JSON.stringify({
+      schema_version: "rush-delivery-package-manifest/v2",
+      artifacts: { server: artifact },
+    });
+    if (setting === undefined || setting === "allow") {
+      assert.deepEqual(
+        JSON.parse(formatPackageManifest(parsePackageManifest(input))),
+        JSON.parse(input),
+      );
+    } else assert.throws(() => parsePackageManifest(input), /on_unknown/);
+  }
+});
+
 test("parses package manifest artifacts", () => {
   assert.deepStrictEqual(
     parsePackageManifest(`{

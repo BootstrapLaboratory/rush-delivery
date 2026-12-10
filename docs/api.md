@@ -5,13 +5,18 @@ Rush repository internally. For a checked-out worktree, use the versioned
 `rush-delivery-local` launcher so exclusions apply before source transfer.
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.9.1
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.0
 ```
 
 GitHub Actions can use the root action wrapper instead of assembling the raw
 command. See [GitHub Action usage](github-actions.md).
 
 ## Entrypoints
+
+Live `package-deploy-targets`, `build-and-package-deploy-targets` and both
+workflow adapters accept an optional `--scan-evidence-socket` (Dagger
+`Socket`). Only the framework helper receives it. See [retaining rejected
+scan evidence](upgrade-v0.10.0.md) before invoking standalone Package.
 
 `workflow` is the normal release orchestrator. It resolves source, validates
 metadata, computes the CI plan, builds selected deploy targets, packages their

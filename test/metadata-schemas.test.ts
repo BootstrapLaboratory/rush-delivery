@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { parsePackageTarget } from "../src/stages/package-stage/parse-package-target.ts";
 
 type SchemaCase = {
   metadataPaths: string[];
@@ -229,6 +230,22 @@ test("OCI package target schema requires a safe evidence target and normalized p
   };
 
   assert.equal(validate(target), true, formatSchemaErrors(validate.errors));
+  for (const on_unknown of ["allow", "block", "ignore", "", false, null]) {
+    const input = structuredClone(target);
+    Object.assign(input.artifact.scan, { on_unknown });
+    const supported = on_unknown === "allow" || on_unknown === "block";
+    assert.equal(validate(input), supported);
+    if (!supported)
+      assert.throws(
+        () => parsePackageTarget(JSON.stringify(input)),
+        /on_unknown/,
+      );
+    else {
+      const { artifact } = parsePackageTarget(JSON.stringify(input));
+      assert.ok(artifact.kind === "oci_image");
+      assert.equal(artifact.scan.on_unknown, on_unknown);
+    }
+  }
 
   for (const unsafeName of [".", "..", "nested/server", "nested\\server"]) {
     const value = structuredClone(target);
@@ -383,7 +400,22 @@ test("released v0.9.0 schema snapshots remain byte-immutable", async () => {
   }
 });
 
-test("current root schemas match the complete v0.9.1 snapshot", async () => {
+test("the complete v0.9.1 schema snapshot remains byte-immutable", async () => {
+  const dir = path.join(repoRoot, "schemas/v0.9.1");
+  const sum = createHash("sha256");
+  for (const name of (await readdir(dir)).sort()) {
+    const digest = createHash("sha256")
+      .update(await readFile(path.join(dir, name)))
+      .digest("hex");
+    sum.update(digest + "  schemas/v0.9.1/" + name + "\n");
+  }
+  assert.equal(
+    sum.digest("hex"),
+    "c5c6c58790fd52c27e8ec68bd7bf1a8bb9aac7f1a2acce18e2607b152142d66c",
+  );
+});
+
+test("current root schemas match the complete v0.10.0 snapshot", async () => {
   const rootNames = (
     await readdir(path.join(repoRoot, "schemas"), {
       withFileTypes: true,
@@ -392,7 +424,7 @@ test("current root schemas match the complete v0.9.1 snapshot", async () => {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".schema.json"))
     .map((entry) => entry.name)
     .sort();
-  const snapshotNames = (await readdir(path.join(repoRoot, "schemas/v0.9.1")))
+  const snapshotNames = (await readdir(path.join(repoRoot, "schemas/v0.10.0")))
     .filter((entry) => entry.endsWith(".schema.json"))
     .sort();
 
@@ -403,13 +435,13 @@ test("current root schemas match the complete v0.9.1 snapshot", async () => {
       "utf8",
     );
     const snapshotSchema = await readFile(
-      path.join(repoRoot, "schemas/v0.9.1", schemaName),
+      path.join(repoRoot, "schemas/v0.10.0", schemaName),
       "utf8",
     );
     assert.equal(
-      snapshotSchema.replace("/schemas/v0.9.1/", "/schemas/"),
+      snapshotSchema.replace("/schemas/v0.10.0/", "/schemas/"),
       rootSchema,
-      `${schemaName} must differ only by the immutable v0.9.1 $id`,
+      `${schemaName} must differ only by the immutable v0.10.0 $id`,
     );
   }
 });

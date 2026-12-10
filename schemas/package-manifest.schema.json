@@ -225,6 +225,7 @@
         "path": {
           "$ref": "#/$defs/evidencePath"
         },
+        "on_unknown": { "const": "allow" },
         "policy": {
           "type": "array",
           "minItems": 1,

@@ -1,4 +1,4 @@
-import { Container, Directory } from "@dagger.io/dagger";
+import { Container, Directory, type Socket } from "@dagger.io/dagger";
 
 import type { CiPlan } from "../model/ci-plan.ts";
 import type { NpmReleaseDefinition } from "../model/npm-release.ts";
@@ -116,6 +116,7 @@ export type BuildPackageWorkflowResult = {
 };
 
 export type BuildPackageWorkflowOptions = RushWorkflowContainerOptions & {
+  scanEvidenceSocket?: Socket;
   applicationImageProvider?: string;
   buildHostEnv?: Record<string, string>;
   dryRun?: boolean;
@@ -223,6 +224,7 @@ export async function runBuildPackageWorkflow(
       packageTargets,
       {
         applicationImageProviderActivation,
+        scanEvidenceSocket: options.scanEvidenceSocket,
         applicationImageProvider: options.applicationImageProvider,
         dryRun: options.dryRun,
         gitSha: options.gitSha,
@@ -269,6 +271,7 @@ export async function runBuildPackageWorkflow(
     packageTargets,
     {
       applicationImageProviderActivation,
+      scanEvidenceSocket: options.scanEvidenceSocket,
       applicationImageProvider: options.applicationImageProvider,
       dryRun: options.dryRun,
       gitSha: options.gitSha,

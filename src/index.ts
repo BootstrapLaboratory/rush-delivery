@@ -133,6 +133,7 @@ export class RushDelivery {
     dryRun: boolean = true,
     deployEnvFile?: File,
     applicationImageProvider: string = "off",
+    scanEvidenceSocket?: Socket,
   ): Promise<Directory> {
     await assertMetadataContract(repo, {
       validate_application_image_provider_metadata: false,
@@ -147,6 +148,7 @@ export class RushDelivery {
       dryRun,
       deployEnvFile,
       applicationImageProvider,
+      { scanEvidenceSocket },
     );
   }
 
@@ -163,6 +165,7 @@ export class RushDelivery {
     gitSha: string = "",
     sourceRepositoryUrl: string = "",
     applicationImageProvider: string = "off",
+    scanEvidenceSocket?: Socket,
   ): Promise<Directory> {
     await assertMetadataContract(repo, {
       validate_application_image_provider_metadata: false,
@@ -177,6 +180,7 @@ export class RushDelivery {
       gitSha,
       sourceRepositoryUrl,
       applicationImageProvider,
+      scanEvidenceSocket,
     );
   }
 
@@ -264,8 +268,10 @@ export class RushDelivery {
     })
     repo?: Directory,
     runtimeFiles?: Directory,
+    scanEvidenceSocket?: Socket,
   ): Promise<string> {
     return runWorkflow({
+      scanEvidenceSocket,
       repo,
       gitSha,
       eventName,

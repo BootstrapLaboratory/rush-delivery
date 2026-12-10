@@ -1,6 +1,18 @@
 # Qualify Dagger and fix OCI scan policy and registry readback
 
-Status: planned. All boxes below are implementation or release work.
+Status: in qualification. Do not tag until the exact-SHA live and consumer gates pass.
+
+Maintainer evidence: implementation branch started at `9e4bc7f`, peeled
+v0.9.1 at `db35bb8eefef173aa052b1264b973bdb0794912d`. Upstream stable
+v0.21.12, three distinct fresh engine containers. On the released source,
+v0.20.7/v0.20.7 failed in the TypeScript SDK constructor (outer trace did
+not expose the client's specific import cycle); v0.21.11/v0.21.11 returned
+`rush-delivery ready`. Candidate v0.21.12/v0.21.12 returned the same exact
+response. All three identities were obtained from the connection handshake.
+Prior docs were frozen separately in `403690b`. An isolated v0.21.12
+socket probe preserved the submitted file's SHA-256; a registry readback
+of a single-platform public subject returned its exact manifest digest.
+These probes are not substitutes for the private registry or release gates.
 
 Start from Rush Delivery `main`. Planning baseline is `0ecf0d1`; the
 released comparison is `v0.9.1` at

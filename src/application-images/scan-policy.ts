@@ -1,6 +1,8 @@
 import type { VulnerabilitySeverity } from "../model/package-target.ts";
 
-const SUPPORTED_SEVERITIES = new Set<VulnerabilitySeverity>([
+type ScannerSeverity = VulnerabilitySeverity | "unknown";
+const SUPPORTED_SEVERITIES = new Set<ScannerSeverity>([
+  "unknown",
   "critical",
   "high",
   "medium",
@@ -12,7 +14,7 @@ export type GrypeReport = {
   matches: Array<{
     vulnerability: {
       id: string;
-      severity: VulnerabilitySeverity;
+      severity: ScannerSeverity;
     };
   }>;
 };
@@ -67,33 +69,50 @@ export function parseGrypeReport(value: unknown): GrypeReport {
 
       const severity = rawSeverity.trim().toLowerCase();
 
-      if (!SUPPORTED_SEVERITIES.has(severity as VulnerabilitySeverity)) {
+      if (!SUPPORTED_SEVERITIES.has(severity as ScannerSeverity)) {
         return invalidReport(
-          `matches[${index}].vulnerability.severity "${rawSeverity}" is unsupported.`,
+          `matches[${index}].vulnerability.severity is unsupported.`,
         );
       }
 
       return {
         vulnerability: {
           id: id.trim(),
-          severity: severity as VulnerabilitySeverity,
+          severity: severity as ScannerSeverity,
         },
       };
     }),
   };
 }
 
-export function rejectedVulnerabilities(
+export function assessGrypeReport(
   report: unknown,
   policy: VulnerabilitySeverity[],
-): { count: number; ids: string[] } {
-  const parsed = parseGrypeReport(report);
-  const rejected = parsed.matches.filter((match) =>
-    policy.includes(match.vulnerability.severity),
-  );
-
-  return {
-    count: rejected.length,
-    ids: [...new Set(rejected.map((match) => match.vulnerability.id))].sort(),
+  onUnknown: "block" | "allow" = "block",
+) {
+  const counts = {
+    critical: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+    negligible: 0,
+    unknown: 0,
   };
+  for (const { vulnerability } of parseGrypeReport(report).matches) {
+    counts[vulnerability.severity]++;
+  }
+  const blocked =
+    policy.some((severity) => counts[severity] > 0) ||
+    (onUnknown !== "allow" && counts.unknown > 0);
+  return { counts, blocked, onUnknown, policy };
+}
+
+export type ScanAssessment = ReturnType<typeof assessGrypeReport>;
+
+export function formatScanAssessment(result: ScanAssessment): string {
+  return `${Object.entries(result.counts)
+    .map(([name, n]) => `${name}=${n}`)
+    .join(
+      " ",
+    )} fail_on=${result.policy.join(",")} on_unknown=${result.onUnknown}`;
 }

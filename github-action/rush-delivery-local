@@ -17,6 +17,87 @@ rush_delivery_local_die() {
 	exit 1
 }
 
+# Remains embedded so the verified single-file release asset can also serve
+# standalone Package callers. This process never receives scanner credentials.
+if [[ ${1-} == --serve-scan-evidence ]]; then
+	shift
+	exec node --input-type=module - "$@" <<'NODE'
+import { createServer } from "node:http";
+import { createHash, randomUUID } from "node:crypto";
+import { chmod, link, lstat, open, realpath, unlink } from "node:fs/promises";
+import path from "node:path";
+process.umask(0o077);
+const dir = await realpath(process.argv[2]);
+const stat = await lstat(dir);
+if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) process.exit(1);
+const socket = path.join(dir, "sink.sock");
+if (Buffer.byteLength(socket) > 103) process.exit(1);
+const server = createServer(async (req, res) => {
+  const target = req.url.slice(1);
+  const expected = req.headers["x-report-sha256"];
+  const size = Number(req.headers["content-length"]);
+  if (req.method !== "PUT" || !/^[A-Za-z0-9@._-]{1,240}$/.test(target) || [".",".."].includes(target) || !/^[0-9a-f]{64}$/.test(expected ?? "") || !Number.isSafeInteger(size) || size < 0 || size > 64*1024*1024) {
+    res.writeHead(400).end(); return;
+  }
+  const tmp = path.join(dir, "."+randomUUID());
+  let file;
+  try {
+    file = await open(tmp, "wx", 0o600);
+    const hash = createHash("sha256");
+    let received = 0;
+    for await (const chunk of req) {
+      received += chunk.length;
+      if (received > size) throw Error();
+      hash.update(chunk);
+      await file.writeFile(chunk);
+    }
+    if (received !== size || hash.digest("hex") !== expected) throw Error();
+    await file.sync();
+    await file.close(); file = undefined;
+    await link(tmp, path.join(dir, target+".grype.json"));
+    res.writeHead(201, {"x-report-sha256": expected}).end();
+  } catch {
+    res.writeHead(409).end();
+  } finally {
+    await file?.close().catch(()=>{});
+    await unlink(tmp).catch(()=>{});
+  }
+});
+server.requestTimeout = 60_000;
+server.on("error", () => process.exit(1));
+const lifetime = setInterval(async () => {
+  // The Action's final step removes this socket to close its local listener.
+  try { await lstat(socket); } catch { server.close(); clearInterval(lifetime); }
+}, 1000);
+server.listen(socket, async () => { await chmod(socket, 0o600); });
+NODE
+fi
+
+if [[ ${1-} == --with-scan-evidence ]]; then
+	# Positional shell arguments are never evaluated as shell source.
+	shift
+	(($# >= 2)) || rush_delivery_local_die "--with-scan-evidence needs REPO COMMAND [ARGS...]"
+	repo_root="$(realpath -e -- "$1")"
+	shift
+	private_parent="$(realpath -e -- "${RUSH_DELIVERY_EVIDENCE_ROOT:-${RUNNER_TEMP:-/tmp}}")"
+	[[ ${private_parent}/ != "${repo_root%/}/"* ]] || rush_delivery_local_die "evidence storage must be outside the source tree"
+	umask 077
+	private_run="$(mktemp -d -- "${private_parent}/rd-scan.XXXXXXXX")"
+	env -i PATH="${PATH}" "${BASH_SOURCE[0]}" --serve-scan-evidence "${private_run}" </dev/null >/dev/null 2>&1 &
+	evidence_pid=$!
+	trap 'kill "${evidence_pid}" 2>/dev/null || true; wait "${evidence_pid}" 2>/dev/null || true; rm -f -- "${private_run}/sink.sock"; rmdir -- "${private_run}" 2>/dev/null || true' EXIT
+	for ((attempt = 0; attempt < 100; attempt++)); do
+		[[ ! -S ${private_run}/sink.sock ]] || break
+		kill -0 "${evidence_pid}" 2>/dev/null || break
+		sleep 0.05
+	done
+	[[ -S ${private_run}/sink.sock ]] || rush_delivery_local_die "private evidence listener failed to start"
+	printf 'Private failed scan evidence (only retained on rejection): %s\n' "${private_run}" >&2
+	export RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET="${private_run}/sink.sock"
+	"$@"
+	exit $?
+fi
+
 rush_delivery_local_usage() {
 	cat <<'EOF'
 Usage:
@@ -30,6 +111,12 @@ Options:
   --emit-shell                         Print bounded Dagger Shell instead of running it
   --trusted-extra-args SOURCE          Append trusted raw Dagger function arguments
   --help                               Show this help
+
+Private Grype evidence (live workflow enables this automatically):
+  rush-delivery-local --with-scan-evidence REPO COMMAND [ARGS...]
+  COMMAND receives RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET. Supply it to Package
+  with --scan-evidence-socket. RUSH_DELIVERY_EVIDENCE_ROOT selects an
+  existing protected parent outside REPO (default: RUNNER_TEMP or /tmp).
 
 Supported entrypoints: workflow, validate, release-packages.
 EOF
@@ -201,7 +288,7 @@ rush_delivery_host_object_kind() {
 	--runtime-files)
 		printf 'directory'
 		;;
-	--docker-socket)
+	--docker-socket | --scan-evidence-socket)
 		printf 'unix-socket'
 		;;
 	*) ;;
@@ -270,6 +357,7 @@ rush_delivery_build_shell() {
 }
 
 rush_delivery_module="."
+rush_delivery_original_args=("$@")
 rush_delivery_repo="."
 rush_delivery_policy="bounded"
 rush_delivery_ignore_file="${RUSH_DELIVERY_DEFAULT_IGNORE_FILE}"
@@ -343,6 +431,28 @@ bounded | legacy) ;;
 esac
 
 rush_delivery_repo="$(rush_delivery_resolve_repo "${rush_delivery_repo}")"
+
+if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == workflow ]]; then
+	provider=off
+	dry=true
+	supplied_socket=false
+	call_args=("$@")
+	for ((i = 0; i < ${#call_args[@]}; i++)); do
+		case "${call_args[i]}" in
+		--application-image-provider=*) provider="${call_args[i]#*=}" ;;
+		--application-image-provider) provider="${call_args[i + 1]-}" ;;
+		--dry-run=*) dry="${call_args[i]#*=}" ;;
+		--dry-run) dry="${call_args[i + 1]-true}" ;;
+		--scan-evidence-socket | --scan-evidence-socket=*) supplied_socket=true ;;
+		esac
+	done
+	if [[ ${provider} != off && ${dry} == false && ${supplied_socket} == false ]]; then
+		if [[ -z ${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET-} ]]; then
+			exec "${BASH_SOURCE[0]}" --with-scan-evidence "${rush_delivery_repo}" "${BASH_SOURCE[0]}" "${rush_delivery_original_args[@]}"
+		fi
+		set -- "$@" "--scan-evidence-socket=${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"
+	fi
+fi
 
 if [[ ${rush_delivery_policy} == "legacy" ]]; then
 	[[ ${rush_delivery_ignore_file_set} == "false" ]] || rush_delivery_local_die "legacy policy cannot use a source import ignore file"

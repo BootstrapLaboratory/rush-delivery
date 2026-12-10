@@ -1,4 +1,4 @@
-import { Directory, File } from "@dagger.io/dagger";
+import { Directory, File, type Socket } from "@dagger.io/dagger";
 
 import {
   activateApplicationImageProvider,
@@ -22,6 +22,7 @@ import {
 import { writePackageRuntimeMetadata } from "./package-runtime-metadata.ts";
 
 export type PackageDeployTargetsOptions = {
+  scanEvidenceSocket?: Socket;
   applicationImageProviderActivation?: ApplicationImageProviderActivation;
   frameworkMetadataRepo?: Directory;
   hostEnv?: Record<string, string>;
@@ -79,6 +80,7 @@ export async function packageDeployTargets(
     packagePlans,
     {
       applicationImageProviderActivation,
+      scanEvidenceSocket: options.scanEvidenceSocket,
       applicationImageProvider,
       dryRun,
       gitSha,

@@ -23,6 +23,7 @@ export type PackageEvidenceDocument = {
 };
 
 export type PackageScanEvidence = {
+  on_unknown?: "allow";
   digest: string;
   path: string;
   policy: VulnerabilitySeverity[];

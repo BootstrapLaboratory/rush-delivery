@@ -313,6 +313,24 @@ workflow)
 	if [[ -n ${docker_socket} ]]; then
 		args+=("--docker-socket=${docker_socket}")
 	fi
+	if [[ ${dry_run} == false && ${application_image_provider} != off ]]; then
+		evidence_parent="$(realpath -e -- "${INPUT_SCAN_EVIDENCE_ROOT:-${runner_temp}}")"
+		for source_path in "${GITHUB_WORKSPACE:-.}" "${repo_input:-.}" "${runtime_files}"; do
+			source_path="$(realpath -m -- "${source_path}")"
+			[[ ${evidence_parent}/ != "${source_path%/}/"* ]] || die "evidence storage must be outside source and runtime directories"
+		done
+		evidence_dir="$(mktemp -d -- "${evidence_parent}/rd-scan.XXXXXXXX")"
+		env -i PATH="${PATH}" "${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" --serve-scan-evidence "${evidence_dir}" </dev/null >/dev/null 2>&1 &
+		listener=$!
+		for ((attempt = 0; attempt < 100; attempt++)); do
+			[[ ! -S ${evidence_dir}/sink.sock ]] || break
+			kill -0 "${listener}" 2>/dev/null || break
+			sleep 0.05
+		done
+		[[ -S ${evidence_dir}/sink.sock ]] || die "private evidence listener failed to start"
+		write_output scan-evidence-dir "${evidence_dir}"
+		args+=("--scan-evidence-socket=${evidence_dir}/sink.sock")
+	fi
 	;;
 validate)
 	args=(

@@ -74,10 +74,12 @@ export class LocalSource {
     applicationImageProvider: string = "off",
     dockerSocket?: Socket,
     runtimeFiles?: Directory,
+    scanEvidenceSocket?: Socket,
   ): Promise<string> {
     await assertBoundedLocalSource(this.repo, "workflow");
 
     return runWorkflow({
+      scanEvidenceSocket,
       applicationImageProvider,
       artifactPrefix,
       deployEnvFile,

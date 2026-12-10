@@ -22,7 +22,7 @@ inputs:
   dagger-version:
     description: Dagger CLI version.
     required: false
-    default: v0.20.7
+    default: v0.21.12
   dagger-flags:
     description: Additional Dagger CLI flags.
     required: false
@@ -185,12 +185,19 @@ inputs:
     description: Legacy deploy-script compatibility socket. OCI image packaging does not require it; set empty for OCI-only jobs.
     required: false
     default: /var/run/docker.sock
+  scan-evidence-root:
+    description: Existing private parent outside the workspace for rejected Grype reports (default runner.temp).
+    required: false
+    default: ""
   extra-args:
     description: Extra raw arguments appended to the Dagger call.
     required: false
     default: ""
 
 outputs:
+  scan-evidence-dir:
+    description: Private per-invocation directory; only retained if reports were saved.
+    value: ${{ steps.prepare.outputs.scan-evidence-dir }}
   output:
     description: Dagger call stdout.
     value: ${{ steps.dagger.outputs.output }}
@@ -244,6 +251,7 @@ runs:
         INPUT_RUSH_CACHE_PROVIDER: ${{ inputs.rush-cache-provider }}
         INPUT_RUSH_CACHE_POLICY: ${{ inputs.rush-cache-policy }}
         INPUT_APPLICATION_IMAGE_PROVIDER: ${{ inputs.application-image-provider }}
+        INPUT_SCAN_EVIDENCE_ROOT: ${{ inputs.scan-evidence-root }}
         INPUT_SOURCE_MODE: ${{ inputs.source-mode }}
         INPUT_SOURCE_IMPORT_POLICY: ${{ inputs.source-import-policy }}
         INPUT_SOURCE_IMPORT_IGNORE_FILE: ${{ inputs.source-import-ignore-file }}
@@ -274,6 +282,15 @@ runs:
         cloud-token: ${{ inputs.dagger-cloud-token }}
         enable-github-summary: ${{ inputs.enable-github-summary }}
         summary-path: ${{ inputs.summary-path }}
+
+    - name: Close private scan evidence listener
+      if: ${{ always() && steps.prepare.outputs.scan-evidence-dir != '' }}
+      shell: bash
+      env:
+        EVIDENCE_DIR: ${{ steps.prepare.outputs.scan-evidence-dir }}
+      run: |
+        rm -f -- "${EVIDENCE_DIR}/sink.sock"
+        rmdir -- "${EVIDENCE_DIR}" 2>/dev/null || true
 
 branding:
   icon: package

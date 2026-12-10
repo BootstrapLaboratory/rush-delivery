@@ -23,20 +23,19 @@ jobs:
       - name: Install pinned Dagger CLI
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.20.7
+          version: v0.21.12
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile
 
-      - name: Prove security boundaries on the pinned engine
-        run: npm run test:dagger-security-engine
-
-      - name: Prove provider-backed mixed-language Rush toolchain caching
-        env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bash test/scripts/run-rush-toolchain-provider-engine.sh
+      - name: Verify the first module call on the fresh hosted runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          dagger version
+          dagger --progress=plain call ping >"${RUNNER_TEMP}/ping.out" 2>"${RUNNER_TEMP}/ping.log"
+          grep -E 'client-version=v0\.21\.12 server-version=v0\.21\.12([[:space:]]|$)' "${RUNNER_TEMP}/ping.log"
+          test "$(cat "${RUNNER_TEMP}/ping.out")" = 'rush-delivery ready'
 
       - name: Run project-controlled dynamic-coordinate GHCR acceptance
         env:
@@ -59,6 +58,19 @@ jobs:
             printf 'OCI acceptance recovery rejected an unsafe namespace record\n' >&2
             exit 1
           fi
+
+      - name: Prove security boundaries on the pinned engine
+        run: npm run test:dagger-security-engine
+
+      - name: Recover deterministic rejected reports through all Package entrypoints
+        run: bash test/scripts/run-scan-rejection-engine.sh
+
+      - name: Prove provider-backed mixed-language Rush toolchain caching
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash test/scripts/run-rush-toolchain-provider-engine.sh
 
       - name: Preserve controlled acceptance diagnostic
         if: ${{ always() }}
@@ -86,7 +98,7 @@ jobs:
       - name: Install pinned Dagger CLI
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.20.7
+          version: v0.21.12
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile

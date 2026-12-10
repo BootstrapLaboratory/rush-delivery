@@ -1,4 +1,4 @@
-import type { Container, Directory } from "@dagger.io/dagger";
+import type { Container, Directory, Socket } from "@dagger.io/dagger";
 
 import type { ApplicationImageProviderActivation } from "../../application-images/activation.ts";
 import { formatApplicationImageCredentialCapability } from "../../application-images/credential-capability.ts";
@@ -33,6 +33,7 @@ export type NamedPackageActionPlan = {
 };
 
 export type ExecutePackagePlansOptions = {
+  scanEvidenceSocket?: Socket;
   applicationImageProviderActivation?: ApplicationImageProviderActivation;
   applicationImageProvider?: string;
   dryRun?: boolean;
@@ -169,6 +170,7 @@ export async function executePackagePlans(
             finalizeApplicationImage(prepared, provider),
           prepare: () =>
             prepareApplicationImage(packagedRepo, target, plan.oci, {
+              scanEvidenceSocket: options.scanEvidenceSocket,
               gitSha: options.gitSha ?? "",
               sourceRepositoryUrl: options.sourceRepositoryUrl,
             }),

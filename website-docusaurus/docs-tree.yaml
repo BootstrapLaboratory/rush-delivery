@@ -29,6 +29,10 @@ items:
     source: ../docs/rush-toolchain.md
     id: rush-toolchain
     description: Add digest-pinned, checksummed tools to the shared Rush image.
+  - title: Upgrade To v0.10.0
+    source: ../docs/upgrade-v0.10.0.md
+    id: upgrade-v0-10-0
+    description: Align the runtime and handle rejected image scans privately.
   - title: Upgrade To v0.9.1
     source: ../docs/upgrade-v0.9.1.md
     id: upgrade-v0-9-1

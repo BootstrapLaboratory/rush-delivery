@@ -1,3 +1,8 @@
+import {
+  formatScanAssessment,
+  type ScanAssessment,
+} from "../../application-images/scan-policy.ts";
+
 export type OciPackageOperation<T> = {
   run: () => Promise<T>;
   target: string;
@@ -17,14 +22,29 @@ export type OciPackageBatchOperation<TPrepared, TResult> = {
 export const OCI_PUBLICATION_BOUNDARY_MESSAGE =
   "[package] OCI publication boundary crossed; ordered finalization is starting.";
 
+export type ScanRetention =
+  | "no-report"
+  | "no-private-destination"
+  | "retained"
+  | "retention-failed";
+
 export class OciPackageOperationError extends Error {
+  readonly retention?: ScanRetention;
   readonly publishedReference?: string;
   readonly stage: string;
+  readonly assessment?: ScanAssessment;
 
-  constructor(stage: string, publishedReference?: string) {
+  constructor(
+    stage: string,
+    publishedReference?: string,
+    assessment?: ScanAssessment,
+    retention?: ScanRetention,
+  ) {
     super(`OCI package operation failed during ${stage}.`);
     this.name = "OciPackageOperationError";
     this.stage = stage;
+    this.assessment = assessment;
+    this.retention = retention;
     this.publishedReference = publishedReference;
   }
 }
@@ -58,6 +78,18 @@ export async function collectOciPackageResults<T>(
       failures.push(
         `OCI package target "${target}" failed during ${operationStage(outcome.reason, "preparation")}.`,
       );
+      if (
+        outcome.reason instanceof OciPackageOperationError &&
+        outcome.reason.assessment
+      ) {
+        failures.push(formatScanAssessment(outcome.reason.assessment));
+      }
+      if (
+        outcome.reason instanceof OciPackageOperationError &&
+        outcome.reason.retention
+      ) {
+        failures.push("Private Grype evidence: " + outcome.reason.retention);
+      }
     } else {
       results.push(outcome.value);
     }

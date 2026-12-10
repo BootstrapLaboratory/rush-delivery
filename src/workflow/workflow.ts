@@ -25,6 +25,7 @@ import { selectWorkflowReleaseTargets } from "./release-target-selection.ts";
 const PACKAGE_MANIFEST_PATH = ".dagger/runtime/package-manifest.json";
 
 export type WorkflowInput = {
+  scanEvidenceSocket?: Socket;
   applicationImageProvider?: string;
   artifactPrefix?: string;
   deployEnvFile?: File;
@@ -236,6 +237,7 @@ export async function workflow(input: WorkflowInput): Promise<string> {
       dryRun,
       applicationImageProvider,
       buildHostEnv: deployHostEnv,
+      scanEvidenceSocket: input.scanEvidenceSocket,
       gitSha,
       hostEnv: sourceHostEnv,
       npmReleaseDefinition,

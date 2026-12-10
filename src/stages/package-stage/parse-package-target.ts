@@ -109,7 +109,9 @@ function parseVulnerabilitySeverities(
   return severities;
 }
 
-function parseOciImageScan(rawValue: unknown) {
+function parseOciImageScan(
+  rawValue: unknown,
+): import("../../model/package-target.ts").OciImageScanSpec {
   if (
     typeof rawValue !== "object" ||
     rawValue === null ||
@@ -120,11 +122,24 @@ function parseOciImageScan(rawValue: unknown) {
 
   assertKnownKeys(
     rawValue as Record<string, unknown>,
-    ["fail_on", "ignore_file"],
+    ["fail_on", "ignore_file", "on_unknown"],
     "Package target OCI image scan",
   );
 
+  const onUnknown = "on_unknown" in rawValue ? rawValue.on_unknown : undefined;
+  if (
+    "on_unknown" in rawValue &&
+    onUnknown !== "allow" &&
+    onUnknown !== "block"
+  ) {
+    throw new Error(
+      "Package target OCI image scan on_unknown must be block or allow.",
+    );
+  }
   return {
+    ...(onUnknown === "allow" || onUnknown === "block"
+      ? { on_unknown: onUnknown }
+      : {}),
     fail_on: parseVulnerabilitySeverities(
       "fail_on" in rawValue ? rawValue.fail_on : undefined,
       "Package target OCI image scan fail_on",

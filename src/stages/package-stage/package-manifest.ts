@@ -238,9 +238,12 @@ function parseScanEvidence(
   const value = parseObject(rawValue, name);
   assertKnownKeys(
     value,
-    ["digest", "path", "policy", "result", "scanner"],
+    ["digest", "path", "policy", "result", "scanner", "on_unknown"],
     name,
   );
+  if ("on_unknown" in value && value.on_unknown !== "allow") {
+    throw new Error(`${name} on_unknown must be allow when present.`);
+  }
   const result = parseRequiredString(value.result, `${name} result`);
 
   if (result !== "passed") {
@@ -250,6 +253,7 @@ function parseScanEvidence(
   return {
     digest: parseDigest(value.digest, `${name} digest`),
     path: parseEvidencePath(value.path, `${name} path`, target),
+    ...(value.on_unknown === "allow" ? { on_unknown: "allow" } : {}),
     policy: parseSeverityPolicy(value.policy, `${name} policy`),
     result,
     scanner: parseRequiredString(value.scanner, `${name} scanner`),
