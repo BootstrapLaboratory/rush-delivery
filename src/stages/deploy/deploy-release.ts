@@ -1,4 +1,5 @@
 import { Directory, File, Socket } from "@dagger.io/dagger";
+import { sha256File } from "../../application-images/evidence-hash.ts";
 import { activateApplicationImageCredentialBoundaryForDeploy } from "../../application-images/activation.ts";
 import type { DeployReleaseResult } from "../../model/deploy-result.ts";
 import type { ToolchainImageProvidersDefinition } from "../../model/toolchain-image.ts";
@@ -107,7 +108,7 @@ export async function deployRelease(
     await assertPackageManifestEvidenceIntegrity(
       deploymentPlan.selectedTargets,
       packageManifest,
-      (path) => repo.file(path).contents(),
+      (path) => sha256File(repo.file(path)),
     );
   }
 

@@ -320,16 +320,20 @@ workflow)
 			[[ ${evidence_parent}/ != "${source_path%/}/"* ]] || die "evidence storage must be outside source and runtime directories"
 		done
 		evidence_dir="$(mktemp -d -- "${evidence_parent}/rd-scan.XXXXXXXX")"
-		env -i PATH="${PATH}" "${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" --serve-scan-evidence "${evidence_dir}" </dev/null >/dev/null 2>&1 &
+		# The durable reports may live under an arbitrarily long runner path.
+		# Pass only this fresh IPC directory to the always-run cleanup step.
+		write_output scan-evidence-dir "${evidence_dir}"
+		evidence_ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
+		write_output scan-evidence-ipc "${evidence_ipc}"
+		env -i PATH="${PATH}" "${GITHUB_ACTION_PATH}/github-action/rush-delivery-local" --serve-scan-evidence "${evidence_dir}" "${evidence_ipc}" </dev/null >/dev/null 2>&1 &
 		listener=$!
 		for ((attempt = 0; attempt < 100; attempt++)); do
-			[[ ! -S ${evidence_dir}/sink.sock ]] || break
+			[[ ! -S ${evidence_ipc}/sink.sock ]] || break
 			kill -0 "${listener}" 2>/dev/null || break
 			sleep 0.05
 		done
-		[[ -S ${evidence_dir}/sink.sock ]] || die "private evidence listener failed to start"
-		write_output scan-evidence-dir "${evidence_dir}"
-		args+=("--scan-evidence-socket=${evidence_dir}/sink.sock")
+		[[ -S ${evidence_ipc}/sink.sock ]] || die "private evidence listener failed to start"
+		args+=("--scan-evidence-socket=${evidence_ipc}/sink.sock")
 	fi
 	;;
 validate)

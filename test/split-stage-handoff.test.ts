@@ -350,7 +350,7 @@ test("trusted split-stage bundle preserves identity, modes, symlinks, and digest
       ["control-plane"],
       manifest,
       (evidencePath) =>
-        readFile(path.join(restoredDirectory, evidencePath), "utf8"),
+        sha256File(path.join(restoredDirectory, evidencePath)),
     );
 
     const artifact = manifest.artifacts["control-plane"];

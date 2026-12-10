@@ -17,10 +17,62 @@ rush_delivery_local_die() {
 	exit 1
 }
 
-# Remains embedded so the verified single-file release asset can also serve
-# standalone Package callers. This process never receives scanner credentials.
+# A minimal host needs only the already-installed Dagger CLI. Compile the
+# embedded, standard-library-only receiver in an isolated pinned toolchain.
+# No host compiler, consumer checkout, module API or application secrets are
+# inputs to the build. Dagger caches the compiled binary by source and target.
+rush_delivery_build_receiver() {
+	local ipc="$1" os arch
+	case "$(uname -s)" in
+	Linux) os=linux ;;
+	Darwin) os=darwin ;;
+	*) rush_delivery_local_die "unsupported Dagger Unix host for private recovery" ;;
+	esac
+	case "$(uname -m)" in
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	armv7*) arch=arm ;;
+	*) rush_delivery_local_die "unsupported Dagger host architecture for private recovery" ;;
+	esac
+	cat >"${ipc}/receiver.go" <<'GOSRC'
+package main
+import ("crypto/sha256"; "fmt"; "io"; "log"; "net"; "net/http"; "os"; "path/filepath"; "regexp"; "time")
+var target = regexp.MustCompile(`^[A-Za-z0-9@._-]{1,240}$`)
+var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+func save(dir, name, sum string, n int64, body io.Reader) bool {
+	f, err := os.CreateTemp(dir, ".receiving-")
+	if err != nil {return false}
+	defer os.Remove(f.Name()); defer f.Close()
+	hash := sha256.New()
+	got, err := io.Copy(io.MultiWriter(f,hash),io.LimitReader(body,n+1))
+	if err!=nil || got!=n || fmt.Sprintf("%x",hash.Sum(nil))!=sum || f.Sync()!=nil || f.Close()!=nil {return false}
+	return os.Link(f.Name(), filepath.Join(dir,name+".grype.json"))==nil
+}
+func main() {
+	dir,sock:=os.Args[1],os.Args[2]
+	l,err:=net.Listen("unix",sock); if err!=nil {os.Exit(1)}
+	defer l.Close(); if os.Chmod(sock,0600)!=nil {os.Exit(1)}
+	server:=&http.Server{ReadTimeout:60*time.Second,WriteTimeout:65*time.Second,IdleTimeout:5*time.Second,MaxHeaderBytes:8192,ErrorLog:log.New(io.Discard,"",0)}
+	server.Handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		name:=r.RequestURI[1:]; sum:=r.Header.Get("X-Report-Sha256"); n:=r.ContentLength
+		if r.Method!="PUT" || !target.MatchString(name) || name=="." || name==".." || !digest.MatchString(sum) || n<0 || n>64<<20 {w.WriteHeader(400);return}
+		if !save(dir,name,sum,n,r.Body) {w.WriteHeader(409);return}
+		w.Header().Set("X-Report-Sha256",sum);w.WriteHeader(201)
+	})
+	go func(){for range time.Tick(time.Second){if _,err:=os.Lstat(sock);os.IsNotExist(err){server.Close();return}}}()
+	if err:=server.Serve(l);err!=http.ErrServerClosed {os.Exit(1)}
+}
+GOSRC
+	# ipc is a fresh, short /tmp/rd-ipc.XXXXXXXX directory, never operator data.
+	dagger --no-mod --silent -c "container | from golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648 | with-file /src/receiver.go \$(host | file ${ipc}/receiver.go) | with-env-variable CGO_ENABLED 0 | with-env-variable GOOS ${os} | with-env-variable GOARCH ${arch} | with-env-variable GOARM 7 | with-env-variable GOPROXY off | with-env-variable GOTOOLCHAIN local | with-exec --args=/usr/local/go/bin/go,build,-trimpath,-buildvcs=false,-o,/out/receiver,/src/receiver.go | file /out/receiver | export ${ipc}/receiver" >/dev/null || rush_delivery_local_die "Dagger could not prepare the private evidence receiver"
+	chmod 0700 "${ipc}/receiver"
+}
+
+# Internal Action/launcher entrypoint. The listening process never inherits
+# scanner or workflow credentials. Place its socket separately from storage.
 if [[ ${1-} == --serve-scan-evidence ]]; then
 	shift
+	[[ -d $1 && -O $1 && ! -L $1 ]] || rush_delivery_local_die "unsafe private evidence directory"
 	exec node --input-type=module - "$@" <<'NODE'
 import { createServer } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
@@ -30,7 +82,7 @@ process.umask(0o077);
 const dir = await realpath(process.argv[2]);
 const stat = await lstat(dir);
 if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) process.exit(1);
-const socket = path.join(dir, "sink.sock");
+const socket = path.join(process.argv[3] ?? dir, "sink.sock");
 if (Buffer.byteLength(socket) > 103) process.exit(1);
 const server = createServer(async (req, res) => {
   const target = req.url.slice(1);
@@ -77,23 +129,50 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 	# Positional shell arguments are never evaluated as shell source.
 	shift
 	(($# >= 2)) || rush_delivery_local_die "--with-scan-evidence needs REPO COMMAND [ARGS...]"
-	repo_root="$(realpath -e -- "$1")"
+	repo_root="$(cd -P -- "$1" && pwd -P)"
 	shift
-	private_parent="$(realpath -e -- "${RUSH_DELIVERY_EVIDENCE_ROOT:-${RUNNER_TEMP:-/tmp}}")"
+	private_parent="$(cd -P -- "${RUSH_DELIVERY_EVIDENCE_ROOT:-${RUNNER_TEMP:-/tmp}}" && pwd -P)"
 	[[ ${private_parent}/ != "${repo_root%/}/"* ]] || rush_delivery_local_die "evidence storage must be outside the source tree"
+	if [[ -n ${RUSH_DELIVERY_INTERNAL_RUNTIME_DIR-} ]]; then
+		runtime_root="$(cd -P -- "${RUSH_DELIVERY_INTERNAL_RUNTIME_DIR}" && pwd -P)"
+		[[ ${private_parent}/ != "${runtime_root%/}/"* ]] || rush_delivery_local_die "evidence storage must be outside runtime files"
+	fi
 	umask 077
-	private_run="$(mktemp -d -- "${private_parent}/rd-scan.XXXXXXXX")"
-	env -i PATH="${PATH}" "${BASH_SOURCE[0]}" --serve-scan-evidence "${private_run}" </dev/null >/dev/null 2>&1 &
+	private_run="$(mktemp -d "${private_parent}/rd-scan.XXXXXXXX")"
+	ipc=""
+	evidence_pid=""
+	close_private_receiver() {
+		if [[ -n ${evidence_pid} ]]; then
+			kill "${evidence_pid}" 2>/dev/null || true
+			wait "${evidence_pid}" 2>/dev/null || true
+		fi
+		if [[ -n ${ipc} ]]; then
+			rm -f -- "${ipc}/sink.sock" "${ipc}/receiver" "${ipc}/receiver.go"
+			rmdir -- "${ipc}" 2>/dev/null || true
+		fi
+		rmdir -- "${private_run}" 2>/dev/null || true
+	}
+	trap close_private_receiver EXIT
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
+	if command -v node >/dev/null; then
+		env -i PATH="${PATH}" "${BASH_SOURCE[0]}" --serve-scan-evidence "${private_run}" "${ipc}" </dev/null >/dev/null 2>&1 &
+	else
+		rush_delivery_build_receiver "${ipc}"
+		env -i "${ipc}/receiver" "${private_run}" "${ipc}/sink.sock" </dev/null >/dev/null 2>&1 &
+	fi
 	evidence_pid=$!
-	trap 'kill "${evidence_pid}" 2>/dev/null || true; wait "${evidence_pid}" 2>/dev/null || true; rm -f -- "${private_run}/sink.sock"; rmdir -- "${private_run}" 2>/dev/null || true' EXIT
 	for ((attempt = 0; attempt < 100; attempt++)); do
-		[[ ! -S ${private_run}/sink.sock ]] || break
+		[[ ! -S ${ipc}/sink.sock ]] || break
 		kill -0 "${evidence_pid}" 2>/dev/null || break
 		sleep 0.05
 	done
-	[[ -S ${private_run}/sink.sock ]] || rush_delivery_local_die "private evidence listener failed to start"
+	[[ -S ${ipc}/sink.sock ]] || rush_delivery_local_die "private evidence listener failed to start"
 	printf 'Private failed scan evidence (only retained on rejection): %s\n' "${private_run}" >&2
-	export RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET="${private_run}/sink.sock"
+	export RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET="${ipc}/sink.sock"
+	export RUSH_DELIVERY_SCAN_EVIDENCE_DIR="${private_run}"
 	"$@"
 	exit $?
 fi
@@ -434,6 +513,7 @@ rush_delivery_repo="$(rush_delivery_resolve_repo "${rush_delivery_repo}")"
 
 if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == workflow ]]; then
 	provider=off
+	runtime_root=""
 	dry=true
 	supplied_socket=false
 	call_args=("$@")
@@ -441,6 +521,8 @@ if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == wor
 		case "${call_args[i]}" in
 		--application-image-provider=*) provider="${call_args[i]#*=}" ;;
 		--application-image-provider) provider="${call_args[i + 1]-}" ;;
+		--runtime-files=*) runtime_root="${call_args[i]#*=}" ;;
+		--runtime-files) runtime_root="${call_args[i + 1]-}" ;;
 		--dry-run=*) dry="${call_args[i]#*=}" ;;
 		--dry-run) dry="${call_args[i + 1]-true}" ;;
 		--scan-evidence-socket | --scan-evidence-socket=*) supplied_socket=true ;;
@@ -449,7 +531,7 @@ if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == wor
 	done
 	if [[ ${provider} != off && ${dry} == false && ${supplied_socket} == false ]]; then
 		if [[ -z ${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET-} ]]; then
-			exec "${BASH_SOURCE[0]}" --with-scan-evidence "${rush_delivery_repo}" "${BASH_SOURCE[0]}" "${rush_delivery_original_args[@]}"
+			RUSH_DELIVERY_INTERNAL_RUNTIME_DIR="${runtime_root}" exec "${BASH_SOURCE[0]}" --with-scan-evidence "${rush_delivery_repo}" "${BASH_SOURCE[0]}" "${rush_delivery_original_args[@]}"
 		fi
 		set -- "$@" "--scan-evidence-socket=${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"
 	fi

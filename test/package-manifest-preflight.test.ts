@@ -26,8 +26,12 @@ function plannedManifest(): PackageManifest {
   };
 }
 
+function hash(contents: string) {
+  return `sha256:${createHash("sha256").update(contents).digest("hex")}`;
+}
+
 function publishedManifest(contents: string): PackageManifest {
-  const digest = `sha256:${createHash("sha256").update(contents).digest("hex")}`;
+  const digest = hash(contents);
   const imageDigest = `sha256:${"a".repeat(64)}`;
   const reference = `registry.example/product/image@${imageDigest}`;
 
@@ -151,7 +155,7 @@ test("verifies every local OCI evidence document before deploy", async () => {
       publishedManifest(contents),
       async (path) => {
         paths.push(path);
-        return contents;
+        return hash(contents);
       },
     ),
   );
@@ -168,7 +172,7 @@ test("rejects tampered OCI evidence before deploy", async () => {
       assertPackageManifestEvidenceIntegrity(
         ["image"],
         publishedManifest('{"verified":true}\n'),
-        async () => '{"tampered":true}\n',
+        async () => hash('{"tampered":true}\n'),
       ),
     /evidence hash.*does not match manifest digest/,
   );
@@ -187,10 +191,10 @@ test("reports missing evidence by target, kind, and path", async () => {
             throw new Error("not found");
           }
 
-          return contents;
+          return hash(contents);
         },
       ),
-    /scan evidence file for target "image" is missing or unreadable at "\.dagger\/runtime\/evidence\/image\/scan\.json"/,
+    /Cannot hash OCI artifact scan evidence for target "image" at "\.dagger\/runtime\/evidence\/image\/scan\.json"/,
   );
 });
 
@@ -209,7 +213,7 @@ test("filesystem artifacts in a mixed manifest do not read OCI evidence", async 
     manifest,
     async (path) => {
       paths.push(path);
-      return contents;
+      return hash(contents);
     },
   );
 
@@ -289,7 +293,7 @@ test("validates manifest trust invariants before reading evidence", async () => 
           manifest,
           async () => {
             readCount += 1;
-            return contents;
+            return hash(contents);
           },
         ),
       expected,

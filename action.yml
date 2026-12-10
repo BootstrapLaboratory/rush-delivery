@@ -265,7 +265,7 @@ runs:
         RD_PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         RD_GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
         RD_GITHUB_API_URL: ${{ github.api_url }}
-      run: $GITHUB_ACTION_PATH/github-action/prepare-workflow.sh
+      run: '"${GITHUB_ACTION_PATH}/github-action/prepare-workflow.sh"'
 
     - id: dagger
       name: Run Rush Delivery
@@ -288,8 +288,12 @@ runs:
       shell: bash
       env:
         EVIDENCE_DIR: ${{ steps.prepare.outputs.scan-evidence-dir }}
+        IPC_DIR: ${{ steps.prepare.outputs.scan-evidence-ipc }}
       run: |
-        rm -f -- "${EVIDENCE_DIR}/sink.sock"
+        if [[ ${IPC_DIR} =~ ^/tmp/rd-ipc\.[A-Za-z0-9]{8}$ && -d ${IPC_DIR} && -O ${IPC_DIR} && ! -L ${IPC_DIR} ]]; then
+          rm -f -- "${IPC_DIR}/sink.sock"
+          rmdir -- "${IPC_DIR}"
+        fi
         rmdir -- "${EVIDENCE_DIR}" 2>/dev/null || true
 
 branding:
