@@ -244,7 +244,7 @@ function formatProvenance(
     {
       buildDefinition: {
         buildType:
-          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0",
+          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.1",
         externalParameters: {
           context: prepared.context,
           dockerfile: prepared.dockerfile,
@@ -265,7 +265,7 @@ function formatProvenance(
       },
       runDetails: {
         builder: {
-          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0",
+          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.1",
         },
         metadata: {
           invocationId: `${prepared.target}:${prepared.gitSha}:${imageDigest}`,
@@ -367,7 +367,8 @@ export async function prepareApplicationImage(
   const [sbomResult, scanResult] = evidence;
   const scanFile =
     scanResult.status === "fulfilled" ? scanResult.value.file : undefined;
-  const scanExit = scanResult.status === "fulfilled" ? scanResult.value.exitCode : undefined;
+  const scanExit =
+    scanResult.status === "fulfilled" ? scanResult.value.exitCode : undefined;
   // Grype 0.116.1 writes its document before reporting its severity threshold.
   // Exit 2 still blocks the entire batch, independently of Rush policy.
   const threshold = scanExit === 2;
@@ -392,8 +393,12 @@ export async function prepareApplicationImage(
         ])
         .stdout();
       const parsed = JSON.parse(summary);
-      if (parsed.kind === "invalid") failedStages.push("Grype scanner output validation");
-      else if (parsed.kind === "assessed" && typeof parsed.assessment?.blocked === "boolean") {
+      if (parsed.kind === "invalid")
+        failedStages.push("Grype scanner output validation");
+      else if (
+        parsed.kind === "assessed" &&
+        typeof parsed.assessment?.blocked === "boolean"
+      ) {
         assessment = parsed.assessment as ScanAssessment;
         if (assessment.blocked) failedStages.push("Grype vulnerability policy");
       } else throw new Error("Unrecognized framework response.");

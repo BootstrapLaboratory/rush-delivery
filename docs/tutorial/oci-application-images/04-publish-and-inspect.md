@@ -58,6 +58,10 @@ permissions.
 
 ## Primary Live Flow From A Clean Checkout
 
+For private recovery on rejection, use the [evidence-enabled clean and split
+commands](../../upgrade-v0.10.1.md) **for the original invocation**. A bare
+Package call without the receiver cannot export its failed report afterwards.
+
 Use `build-and-package-deploy-targets` from a clean checkout. It carries the
 normal Rush build output into Package inside Dagger, then exports the final
 workspace once:

@@ -11,7 +11,7 @@ const workflowPath = path.join(
   "../.github/workflows/release-smoke.yml",
 );
 
-test("release smoke takes an exact ref/commit and covers v0.10.0 consumer paths", async () => {
+test("release smoke takes an exact ref/commit and covers v0.10.1 consumer paths", async () => {
   const source = await readFile(workflowPath, "utf8");
   const workflow = parseYaml(source) as {
     env: Record<string, string>;
@@ -45,7 +45,7 @@ test("release smoke takes an exact ref/commit and covers v0.10.0 consumer paths"
     RELEASE_SMOKE_VERIFY_ASSET: "${{ inputs.verify_release_asset }}",
   });
 
-  assert.match(source, /target_ref:[\s\S]+default: v0\.10\.0/u);
+  assert.match(source, /target_ref:[\s\S]+default: v0\.10\.1/u);
   assert.match(source, /expected_commit:[\s\S]+required: true/u);
   assert.match(
     source,

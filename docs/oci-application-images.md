@@ -1,6 +1,6 @@
 # OCI Application Images
 
-Rush Delivery `v0.10.0` can package a deploy target as a single-platform OCI
+Rush Delivery `v0.10.1` can package a deploy target as a single-platform OCI
 image, publish it, sign and attest the immutable digest, and hand that digest to
 project-owned Deploy code. This page is the production contract and operator
 runbook. Follow the [end-to-end tutorial](tutorial/oci-application-images/README.md)
@@ -81,10 +81,10 @@ There are three separate trust claims:
 Declare one artifact in `.dagger/package/targets/<target>.yaml`. The target name
 must agree with the Rush project, services mesh, package filename, and Deploy
 target. The complete constraints are in the immutable
-[`v0.10.0` package-target schema](../schemas/v0.10.0/package-target.schema.json).
+[`v0.10.1` package-target schema](../schemas/v0.10.1/package-target.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.1/package-target.schema.json
 name: control-plane-api
 artifact:
   kind: oci_image
@@ -108,7 +108,8 @@ artifact:
 | `artifact.image`            | Yes      | Lowercase relative repository suffix. It contains no registry, tag, or digest. `/`, `.`, `_`, and `-` are allowed only in normalized name segments.                                                                                                                                                                                    |
 | `artifact.platform`         | Yes      | One normalized OCI platform such as `linux/amd64`. `v0.9.0` supports exactly one platform.                                                                                                                                                                                                                                             |
 | `artifact.scan.fail_on`     | Yes      | Non-empty unique list drawn from `critical`, `high`, `medium`, `low`, and `negligible`. This is an exact set, not a threshold.                                                                                                                                                                                                         |
-| `artifact.scan.ignore_file` | No       | Normalized repository-relative path to a Grype YAML configuration. Rush Delivery passes it to Grype with `--config`.                                                                                                                                                                                                                   |
+| `artifact.scan.ignore_file` | No       | Normalized repository-relative path to a Grype YAML configuration. Rush Delivery passes it to Grype with `--config`. |
+| `artifact.scan.on_unknown` | No | `block` (default) or `allow`. Does not override rated policy or scanner failures. |
 | `build.pass_env`            | No       | Host names projected unchanged into Rush Build. Active application-provider credential names are forbidden.                                                                                                                                                                                                                            |
 | `build.map_env`             | No       | Output name to host-source-name mapping. Both sides are checked against active provider credential names.                                                                                                                                                                                                                              |
 | `build.dry_run_defaults`    | No       | Dry-run fallback values for Build inputs. Active provider credential names are forbidden.                                                                                                                                                                                                                                              |
@@ -138,10 +139,10 @@ Deploy never consumes that tag.
 Providers live only at `.dagger/application-images/providers.yaml`. They are
 independent of source, toolchain-image, Rush-cache, npm, and deployment-platform
 authentication. See the immutable
-[`v0.10.0` provider schema](../schemas/v0.10.0/application-image-providers.schema.json).
+[`v0.10.1` provider schema](../schemas/v0.10.1/application-image-providers.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.0/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.1/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
@@ -430,7 +431,7 @@ ignored findings. A malformed report has no trustworthy totals.
 
 With one High and one Unknown, the default policy of the canonical example
 reports `critical=0 high=1 medium=0 low=0 negligible=0 unknown=1 fail_on=high,critical on_unknown=block`.
-No selected image is published or signed. See the [private evidence procedure](upgrade-v0.10.0.md)
+No selected image is published or signed. See the [private evidence procedure](upgrade-v0.10.1.md)
 before running a live standalone Package command. The first-party workflow
 launcher and Action supply a private destination automatically.
 
@@ -462,12 +463,23 @@ do not reinterpret it as a clean scan.
 
 ### Tool and Cosign mode
 
+The optional target field `artifact.scan.on_unknown` accepts `block` (the
+default) or `allow`. It cannot override rated blockers or scanner errors.
+If the Grype configuration sets its own severity threshold, its exit code 2
+also rejects the batch. Counters describe the validated report, not a bypass.
+
 | Tool                     | Version       | Digest-pinned image                                                                                      |
 | ------------------------ | ------------- | -------------------------------------------------------------------------------------------------------- |
 | Syft                     | `1.50.0`      | `anchore/syft@sha256:1288ea4c8b38767b4e620c1e312c8cb26b6e887a99b4f07ab6cd19fc6f225026`                   |
 | Grype                    | `0.116.1`     | `anchore/grype@sha256:1e71065c0a4cff3e6bd3b8add525ffac4343eb4971694eb90a31cf6d4d3e85db`                  |
 | Cosign                   | `3.1.2`       | `ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849` |
 | BusyBox preflight helper | `1.37.0-musl` | `busybox:1.37.0-musl@sha256:fc6dddc4c44b1bfe37f41cae8e67d1693828e8f42a91862816d7953e2c9d3f23`            |
+| Scan assessment and raw evidence SHA-256 | Node 24 (engine) | `node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` |
+| Portable receiver build, when host Node is absent | Go 1.26.4 (engine) | `golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648` |
+
+Include these engine images in the registry allowlist or internal mirror.
+Private receiver builds do not need a compiler on the host. See the
+[recovery walkthrough](upgrade-v0.10.1.md) for both supported Package flows.
 
 Signing, challenge signing, and both attestations use
 `--use-signing-config=false` to pin the explicit offline key flow and
@@ -566,7 +578,7 @@ registry query and no Cosign operation.
 ## Manifest Examples
 
 The exact schema is
-[`package-manifest.schema.json`](../schemas/v0.10.0/package-manifest.schema.json).
+[`package-manifest.schema.json`](../schemas/v0.10.1/package-manifest.schema.json).
 All hashes below are synthetic but full length.
 
 ### Legacy filesystem-only manifest
@@ -712,7 +724,7 @@ A planned OCI dry-run result has `artifactImage` and `artifactKind` but omits
 
 Before the first live publication:
 
-- Pin the Action/module and editor schemas to `v0.10.0`.
+- Pin the Action/module and editor schemas to `v0.10.1`.
 - Validate metadata with `validate-metadata-contract`, then run provider-off and
   named-provider dry runs.
 - Use a trusted-TLS registry whose image, signature, and attestation behavior

@@ -225,6 +225,38 @@ function runLibrary(
   );
 }
 
+test("immutable-read contract failures stop immediately; pre-Deploy timeout is private and prevents execution", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rd verifier's path "));
+  try {
+    const literal = runLibrary('oci_acceptance_shell_literal "$1"', [dir]);
+    assert.equal(literal.status, 0);
+    assert.equal(literal.stdout, "'" + dir.replaceAll("'", "'\\''") + "'");
+    for (const code of [65, 66]) {
+      const read = runLibrary(
+        'count=0; probe() { count=$((count+1)); return "$1"; }; oci_acceptance_retry_read 3 0 probe "$1"; printf "%s/%s" "$?" "$count"',
+        [String(code)],
+      );
+      assert.equal(read.stdout, code + "/1");
+    }
+    writeFileSync(
+      path.join(dir, "verify-oci-acceptance.mjs"),
+      'console.error("private-fixture-marker");setTimeout(()=>{},5000)',
+    );
+    const checked = runLibrary(
+      'set -eu; OCI_ACCEPTANCE_TEMP=$1; OCI_ACCEPTANCE_DIR=$1; protected_values_file=x; docker_config=x; local_verification_timeout_seconds=1; diagnostic_failure_class=verification-contract; assert_protected_capture(){ test -s "$1"; }; oci_acceptance_verify_before_deploy; echo reached-deploy',
+      [dir],
+    );
+    assert.equal(checked.status, 124);
+    assert.match(checked.stderr, /operation-timeout/);
+    assert.doesNotMatch(
+      checked.stdout + checked.stderr,
+      /private-fixture-marker|reached-deploy/,
+    );
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
 test("OCI acceptance readiness retry succeeds within its fixed bound", async () => {
   const tempDirectory = mkdtempSync(
     path.join(tmpdir(), "rush-delivery-acceptance-retry-"),
@@ -928,6 +960,7 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
       "if [[ $* == *generate-key-pair* ]]; then",
       '  command_text="${*: -1}"',
       '  key_dir="${command_text##* export }"',
+      '  key_dir="${key_dir:1:-1}" # fixture export path is a single quoted shell literal',
       '  mkdir -p "${key_dir}"',
       '  printf "%s\\n" "-----BEGIN ENCRYPTED COSIGN PRIVATE KEY-----" test "-----END ENCRYPTED COSIGN PRIVATE KEY-----" >"${key_dir}/cosign.key"',
       '  printf "%s\\n" "-----BEGIN PUBLIC KEY-----" test "-----END PUBLIC KEY-----" >"${key_dir}/cosign.pub"',
@@ -1448,7 +1481,7 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
   );
   assert.match(
     source,
-    /with-mounted-secret \/home\/nonroot\/\.docker\/config\.json.+secret file:/,
+    /with-mounted-secret \/home\/nonroot\/\.docker\/config\.json.+oci_acceptance_shell_literal "file:/,
   );
   assert.match(
     source,
@@ -1459,7 +1492,10 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
     /with-new-file \/tmp\/rush-delivery-key-generation-cache \$\{random_suffix\}/,
   );
   assert.equal(source.match(/--mode=256 --owner=65532:65532/g)?.length, 2);
-  assert.match(source, /with-mounted-secret \/keys\/cosign\.pub.+secret file:/);
+  assert.match(
+    source,
+    /with-mounted-secret \/keys\/cosign\.pub.+oci_acceptance_shell_literal "file:/,
+  );
   assert.match(
     source,
     /cosign,verify,--new-bundle-format=false,--key,\/keys\/cosign\.pub,--insecure-ignore-tlog/,
@@ -1571,12 +1607,12 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.1",
       resolvedDependencies: [{ digest: { gitCommit: gitSha } }],
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.1",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },
@@ -1688,7 +1724,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     // Change data, not the tar header or descriptors. Use the same verifier
     // as the live pre-Deploy readback check for all three blob classes.
     let damagedBlobs = 0;
-    for (let offset = 0; offset < safeImageArchive.archive.length; ) {
+    for (let offset = 0; offset < safeImageArchive.archive.length;) {
       const buffer = Buffer.from(safeImageArchive.archive);
       const header = buffer.subarray(offset, offset + 512);
       if (header.every((b) => b === 0)) break;

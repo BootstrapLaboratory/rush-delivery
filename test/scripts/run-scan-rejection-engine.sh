@@ -47,7 +47,7 @@ public_key="$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.pub")"
 } >"${tmp}/deploy.env"
 unset RD_TEST_COSIGN_PASSWORD
 if [[ ${1-} == --prepare-action ]]; then
-	printf 'fixture=%s\nmodule=%s\nsha=%s\nprotected=%s\n' "${fixture}" "${module}" "${sha}" "${tmp}/deploy.env" >>"${GITHUB_OUTPUT:?}"
+	printf 'fixture=%s\nmodule=%s\nsha=%s\nprotected=%s\nroot=%s\n' "${fixture}" "${module}" "${sha}" "${tmp}/deploy.env" "${tmp}" >>"${GITHUB_OUTPUT:?}"
 	exit 0
 fi
 launcher="${RD_TEST_LAUNCHER:-${root}/github-action/rush-delivery-local}"
@@ -63,12 +63,12 @@ for entry in package-deploy-targets build-and-package-deploy-targets workflow; d
 	# Socket expansion belongs to the wrapped child after the listener starts.
 	# shellcheck disable=SC2016
 	if [[ ${entry} == workflow ]]; then
-		RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --repo="${fixture}" --module="${module}" -- workflow \
+		DAGGER_PROGRESS=logs RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --repo="${fixture}" --module="${module}" -- workflow \
 			"${args[@]:1}" >"${tmp}/log" 2>&1 || status=$?
 	else
-	RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --with-scan-evidence "${fixture}" \
-		bash -c 'exec dagger --progress=logs -m "$1" call "$2" "${@:3}" --scan-evidence-socket="${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"' \
-		bash "${module}" "${entry}" "${args[@]}" >"${tmp}/log" 2>&1 || status=$?
+		RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --with-scan-evidence "${fixture}" \
+			bash -c 'exec dagger --progress=logs -m "$1" call "$2" "${@:3}" --scan-evidence-socket="${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"' \
+			bash "${module}" "${entry}" "${args[@]}" >"${tmp}/log" 2>&1 || status=$?
 	fi
 	scans="$(grep -c 'SCAN_FIXTURE_EVALUATED' "${tmp}/log" || true)"
 	if ((status == 0)) || ! grep -Fq 'Private Grype evidence: retained' "${tmp}/log" ||
@@ -126,3 +126,5 @@ for scenario in partial missing malformed sink-failure threshold oversized; do
 		cmp -s "${fixture}/ci/fixture-report.json" "${files[0]}"
 	fi
 done
+
+node "${script_dir}/check-large-scan-handoff.mjs" "${module}" "${fixture}" "${sha}"

@@ -5,9 +5,12 @@ export const EVIDENCE_HELPER =
 
 /** Hash raw bytes inside the engine; File.digest() is an object identity. */
 export async function sha256File(file: File): Promise<string> {
-  const output = await dag.container().from(EVIDENCE_HELPER)
+  const output = await dag
+    .container()
+    .from(EVIDENCE_HELPER)
     .withMountedFile("/document", file)
-    .withExec(["sha256sum", "/document"]).stdout();
+    .withExec(["sha256sum", "/document"])
+    .stdout();
   const digest = /^([0-9a-f]{64})  \/document\n$/u.exec(output)?.[1];
   if (!digest) throw new Error("Cannot verify evidence digest.");
   return "sha256:" + digest;

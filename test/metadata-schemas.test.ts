@@ -415,7 +415,7 @@ test("the complete v0.9.1 schema snapshot remains byte-immutable", async () => {
   );
 });
 
-test("current root schemas match the complete v0.10.0 snapshot", async () => {
+test("current root schemas match the complete v0.10.1 snapshot", async () => {
   const rootNames = (
     await readdir(path.join(repoRoot, "schemas"), {
       withFileTypes: true,
@@ -424,7 +424,7 @@ test("current root schemas match the complete v0.10.0 snapshot", async () => {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".schema.json"))
     .map((entry) => entry.name)
     .sort();
-  const snapshotNames = (await readdir(path.join(repoRoot, "schemas/v0.10.0")))
+  const snapshotNames = (await readdir(path.join(repoRoot, "schemas/v0.10.1")))
     .filter((entry) => entry.endsWith(".schema.json"))
     .sort();
 
@@ -435,13 +435,13 @@ test("current root schemas match the complete v0.10.0 snapshot", async () => {
       "utf8",
     );
     const snapshotSchema = await readFile(
-      path.join(repoRoot, "schemas/v0.10.0", schemaName),
+      path.join(repoRoot, "schemas/v0.10.1", schemaName),
       "utf8",
     );
     assert.equal(
-      snapshotSchema.replace("/schemas/v0.10.0/", "/schemas/"),
+      snapshotSchema.replace("/schemas/v0.10.1/", "/schemas/"),
       rootSchema,
-      `${schemaName} must differ only by the immutable v0.10.0 $id`,
+      `${schemaName} must differ only by the immutable v0.10.1 $id`,
     );
   }
 });

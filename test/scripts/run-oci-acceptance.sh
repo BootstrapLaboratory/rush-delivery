@@ -272,7 +272,7 @@ oci_acceptance_run_with_timeout \
 	"${key_generation_timeout_seconds}" \
 	"${key_generation_log}" \
 	env DAGGER_NO_NAG=1 dagger --silent -c \
-	"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-new-file /tmp/rush-delivery-key-generation-cache ${random_suffix} | with-secret-variable COSIGN_PASSWORD \$(secret env://OCI_ACCEPTANCE_SIGNING_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export ${key_directory}"
+	"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-new-file /tmp/rush-delivery-key-generation-cache ${random_suffix} | with-secret-variable COSIGN_PASSWORD \$(secret env://OCI_ACCEPTANCE_SIGNING_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export $(oci_acceptance_shell_literal "${key_directory}")"
 key_generation_status=$?
 set -e
 set +e
@@ -473,7 +473,7 @@ verify_published_evidence() {
 		"${read_timeout_seconds}" \
 		"${cosign_verification_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret file://${docker_config}) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret file://${key_directory}/cosign.pub) --mode=256 --owner=65532:65532 | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference} | sync"
+		"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret $(oci_acceptance_shell_literal "file://${docker_config}")) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret $(oci_acceptance_shell_literal "file://${key_directory}/cosign.pub")) --mode=256 --owner=65532:65532 | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference} | sync"
 }
 
 set +e
@@ -507,11 +507,16 @@ image_tarball="${OCI_ACCEPTANCE_TEMP}/published-image.tar"
 image_export_log="${OCI_ACCEPTANCE_TEMP}/image-export.log"
 
 export_published_image() {
+	local status=0
 	oci_acceptance_run_with_timeout \
 		"${read_timeout_seconds}" \
 		"${image_export_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | from ${OCI_ACCEPTANCE_SKOPEO_IMAGE} | with-file /copy.sh \$(host | file ${OCI_ACCEPTANCE_DIR}/copy-acceptance-image.sh) | with-mounted-temp /scratch --size=536870912 | with-mounted-secret /run/registry-auth.json \$(secret file://${docker_config}) --mode=256 | with-exec --args=/bin/sh,/copy.sh,${published_reference} | file /tmp/published-image.tar | export ${image_tarball}"
+		"container | from ${OCI_ACCEPTANCE_SKOPEO_IMAGE} | with-file /copy.sh \$(host | file $(oci_acceptance_shell_literal "${OCI_ACCEPTANCE_DIR}/copy-acceptance-image.sh")) | with-mounted-temp /scratch --size=536870912 | with-mounted-secret /run/registry-auth.json \$(secret $(oci_acceptance_shell_literal "file://${docker_config}")) --mode=256 | with-exec --args=/bin/sh,/copy.sh,${published_reference} | file /tmp/published-image.tar | export $(oci_acceptance_shell_literal "${image_tarball}")" || status=$?
+	((status != 0)) || return 0
+	if grep -Eqi 'RD_READBACK_SIZE_LIMIT|file size limit exceeded|digest mismatch|digest did not match|would change.*(digest|manifest)|preserv(e|ing).*digest.*(failed|impossible)' "${image_export_log}"; then return 65; fi
+	if ((status == 124 || status == 137)) || grep -Eqi 'connection (refused|reset)|context deadline|dial tcp|i/o timeout|network is unreachable|no such host|TLS handshake timeout|unexpected EOF' "${image_export_log}"; then return 1; fi
+	return 66
 }
 
 set +e
@@ -524,9 +529,21 @@ set -e
 if ((image_export_status != 0)); then
 	assert_protected_capture \
 		"${image_export_log}" "${protected_values_file}" "${docker_config}"
-	diagnostic_failure_class="registry-immutable-read"
 	diagnostic_failure_stage="registry-immutable-read"
-	printf 'OCI acceptance infrastructure [registry-immutable-read]: published digest could not be exported after bounded retries\n' >&2
+	case "${image_export_status}" in
+	65)
+		diagnostic_failure_class="verification-contract"
+		printf 'OCI acceptance: immutable copy rejected an integrity or size constraint\n' >&2
+		;;
+	66)
+		diagnostic_failure_class="registry-immutable-read"
+		printf 'OCI acceptance: unclassified immutable-copy failure; do not assume transport failure\n' >&2
+		;;
+	*)
+		diagnostic_failure_class="registry-immutable-read"
+		printf 'OCI acceptance: immutable read timed out or failed in transport after bounded retries\n' >&2
+		;;
+	esac
 	exit 1
 fi
 
@@ -536,12 +553,12 @@ assert_protected_capture \
 routing_values_file="${OCI_ACCEPTANCE_TEMP}/public-routing-values.env"
 diagnostic_failure_class="verification-contract"
 diagnostic_failure_stage="bundle-verification"
-node "${OCI_ACCEPTANCE_DIR}/verify-oci-acceptance.mjs" \
+oci_acceptance_verify_before_deploy \
 	"${output_directory}" "${OCI_ACCEPTANCE_GIT_SHA}" "${protected_values_file}" \
 	"${registry}/${repository_prefix}/control-plane-api" "${image_tarball}" "" "${docker_config}"
 printf 'RD_OCI_REPOSITORY_PREFIX=%s\n' "${repository_prefix}" >"${routing_values_file}"
 chmod 600 "${routing_values_file}"
-node "${OCI_ACCEPTANCE_DIR}/verify-oci-acceptance.mjs" \
+oci_acceptance_verify_before_deploy \
 	--assert-image-runtime-protected-absent \
 	"${image_tarball}" \
 	"${routing_values_file}"
