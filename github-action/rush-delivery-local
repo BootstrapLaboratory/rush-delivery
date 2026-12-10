@@ -141,6 +141,7 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 	private_run="$(mktemp -d "${private_parent}/rd-scan.XXXXXXXX")"
 	ipc=""
 	evidence_pid=""
+	child_pid=""
 	close_private_receiver() {
 		if [[ -n ${evidence_pid} ]]; then
 			kill "${evidence_pid}" 2>/dev/null || true
@@ -153,9 +154,15 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 		rmdir -- "${private_run}" 2>/dev/null || true
 	}
 	trap close_private_receiver EXIT
-	trap 'exit 129' HUP
-	trap 'exit 130' INT
-	trap 'exit 143' TERM
+	stop_private_child() {
+		if [[ -n ${child_pid} ]]; then
+			kill -TERM "${child_pid}" 2>/dev/null || true
+		fi
+		exit "$1"
+	}
+	trap 'stop_private_child 129' HUP
+	trap 'stop_private_child 130' INT
+	trap 'stop_private_child 143' TERM
 	ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
 	if command -v node >/dev/null; then
 		env -i PATH="${PATH}" "${BASH_SOURCE[0]}" --serve-scan-evidence "${private_run}" "${ipc}" </dev/null >/dev/null 2>&1 &
@@ -173,7 +180,11 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 	printf 'Private failed scan evidence (only retained on rejection): %s\n' "${private_run}" >&2
 	export RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET="${ipc}/sink.sock"
 	export RUSH_DELIVERY_SCAN_EVIDENCE_DIR="${private_run}"
-	"$@"
+	# Explicit stdin keeps arbitrary wrapped commands usable; waiting on the
+	# child PID lets Bash handle cancellation while Dagger is still running.
+	"$@" <&0 &
+	child_pid=$!
+	wait "${child_pid}"
 	exit $?
 fi
 
