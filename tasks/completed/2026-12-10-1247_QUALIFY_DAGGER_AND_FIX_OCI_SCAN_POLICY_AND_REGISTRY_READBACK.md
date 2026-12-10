@@ -1,6 +1,49 @@
 # Qualify Dagger and fix OCI scan policy and registry readback
 
-Status: in qualification. Do not tag until the exact-SHA live and consumer gates pass.
+Status: completed. Rush Delivery v0.10.0 is published and verified.
+
+## Release evidence
+
+- [Implementation PR #8](https://github.com/BootstrapLaboratory/rush-delivery/pull/8):
+  final candidate `0e2ae944e42b1459ef1925d93f85ccb59caeae59`,
+  merged as `401e56315e8ad1c9eb79b1a09aa3059f3651fe45` with the same tree.
+  Candidate [CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48567476163),
+  [private registry acceptance](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48567459719)
+  and [consumer smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48567452313)
+  passed.
+- [Merged CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48570141161)
+  passed all 449 tests as a non-root user. The clean generated-SDK self-check
+  also passed all 449. Tests cover mixed and Unknown-only scans, explicit
+  allow, rated blockers, invalid reports and batch-wide signing/publication
+  prevention. The archive verifier rejected single-byte changes independently
+  in the manifest, config and layer, a missing blob, an incorrect descriptor
+  size and an image with unchanged layers but different creation history.
+- [Merged cold acceptance and matrix](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48570192664):
+  CLI/engine v0.21.12/v0.21.12, first module call `ping`, private TLS GHCR
+  build/scan/publish/sign, digest-preserving readback, Cosign signature,
+  SPDX and SLSA verification, protected-value checks and digest-only Deploy
+  passed. The private evidence gates exercised all three Package entrypoints
+  and partial/missing/malformed/failed-write cases. Security and toolchain
+  checks, all eight registry scenarios and namespace recovery passed.
+- [Merged consumer smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48570199026)
+  passed 8/8 before tagging. The public [v0.10.0 release](https://github.com/BootstrapLaboratory/rush-delivery/releases/tag/v0.10.0)
+  uses annotated tag object `ef317623c8d52de7eaf9ce36bf3fe7255148a766`,
+  verified to peel to the merge SHA above. The downloaded `rush-delivery-local`
+  matched the checked-in launcher byte for byte; SHA-256:
+  `e58a1ea11e927e15df0415b488303735893c0cc6a3f3548631bf1c54c0666a3b`.
+- [Tagged consumer smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48573330506)
+  passed 8/8 on the same SHA with `target_ref=v0.10.0` and
+  `verify_release_asset=true`: both GitHub Action paths, the downloaded
+  launcher and the remote module, each with filesystem-only and OCI
+  provider-off consumers.
+- Both documentation sites built; [Pages deployment](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48570141605)
+  passed. The hosted [upgrade guide](https://bootstraplaboratory.github.io/rush-delivery/docs/upgrade-v0-10-0/)
+  and [v0.9.1 archive](https://bootstraplaboratory.github.io/rush-delivery/docs/v0.9.1/)
+  were reachable. All ten hosted v0.10.0 schemas, including
+  [package-target](https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.0/package-target.schema.json),
+  matched their checked-in copies byte for byte.
+
+## Qualification history
 
 Maintainer evidence: implementation branch started at `9e4bc7f`, peeled
 v0.9.1 at `db35bb8eefef173aa052b1264b973bdb0794912d`. Upstream stable
@@ -67,7 +110,7 @@ package is a Dagger module and its package.json has no release version.
    rated totals. Package discards the file handle on rejection and its public
    failure reports only a stage.
    [Upstream severity definitions](https://github.com/anchore/grype/blob/v0.116.1/grype/vulnerability/severity.go)
-   · [Current scan tests](../test/application-image-scan.test.ts).
+   · [Current scan tests](../../test/application-image-scan.test.ts).
 
    ```json
    {
@@ -87,13 +130,13 @@ package is a Dagger module and its package.json has no release version.
    compares manifest identities. Keep that identity check. Replace the source
    of bytes used for **post-publication acceptance**. The pre-publication
    tarball supplied to Syft and Grype has a different purpose.
-   [Fixture](../test/scripts/run-oci-acceptance.sh) · [Verifier](../test/scripts/verify-oci-acceptance.mjs).
+   [Fixture](../../test/scripts/run-oci-acceptance.sh) · [Verifier](../../test/scripts/verify-oci-acceptance.mjs).
 
 ## Phase 1 — Establish the baseline and qualify module startup
 
-- [x] Read the [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md),
-      [development guide](../docs/development.md), and the
-      [v0.9 release record](completed/2026-08-03-1729_RUSH_DELIVERY_DEPLOYMENT_ENVIRONMENT_COMPATIBILITY.md).
+- [x] Read the [architecture](../../.ai/architecture.md), [conventions](../../.ai/conventions.md),
+      [development guide](../../docs/development.md), and the
+      [v0.9 release record](./2026-08-03-1729_RUSH_DELIVERY_DEPLOYMENT_ENVIRONMENT_COMPATIBILITY.md).
       Record the starting SHA, peeled release tag, candidate versions and
       intended release number. Check for intervening releases before assigning
       versioned paths. Use a branch for implementation.
@@ -111,9 +154,9 @@ package is a Dagger module and its package.json has no release version.
       redacted causal error. Label client and maintainer observations. If the
       historical resolver now produces another outcome, record it accurately
       and continue to the candidate. Keep shared engines and caches intact.
-- [x] In a third isolated environment align [dagger.json](../dagger.json),
-      the local CLI, [devcontainer](../.devcontainer/Dockerfile), [Action
-      CLI default](../action.yml), and exact CLI pins in the release-smoke
+- [x] In a third isolated environment align [dagger.json](../../dagger.json),
+      the local CLI, [devcontainer](../../.devcontainer/Dockerfile), [Action
+      CLI default](../../action.yml), and exact CLI pins in the release-smoke
       and OCI acceptance workflows with the selected candidate. Inventory
       active references with `rg --hidden '0\.20\.7' .devcontainer .github action.yml dagger.json docs src test`.
       Audit the Action adapter and generated SDK API for compatibility.
@@ -130,11 +173,11 @@ package is a Dagger module and its package.json has no release version.
 
 ## Phase 2 — Parse the report, apply policy, expose safe counts
 
-Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
-[package-image.ts](../src/application-images/package-image.ts), the
-[target model](../src/model/package-target.ts),
-[metadata parser](../src/stages/package-stage/parse-package-target.ts) and
-[target schema](../schemas/package-target.schema.json).
+Start in [scan-policy.ts](../../src/application-images/scan-policy.ts),
+[package-image.ts](../../src/application-images/package-image.ts), the
+[target model](../../src/model/package-target.ts),
+[metadata parser](../../src/stages/package-stage/parse-package-target.ts) and
+[target schema](../../schemas/package-target.schema.json).
 
 - [x] Distinguish the scanner's six recognized severities from the five rated
       entries allowed in `artifact.scan.fail_on`. Normalize scanner strings
@@ -158,7 +201,7 @@ Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
       Retain scanner-execution failure, malformed report and valid-policy
       rejection as distinct outcomes. Never present partial counts from a
       malformed report as a complete assessment.
-- [x] Carry a **typed** summary through [preparation and batch errors](../src/stages/package-stage/oci-package-results.ts)
+- [x] Carry a **typed** summary through [preparation and batch errors](../../src/stages/package-stage/oci-package-results.ts)
       to the actual operator-facing command. Use allowlisted reasons, a
       validated target identifier, effective policy and numeric counters.
       Report accepted Unknown counts too. Never concatenate untrusted scanner
@@ -168,8 +211,8 @@ Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
 - [x] Keep the existing success manifest's rated `scan.policy` meaning.
       For an explicit `allow` decision, record the exception in an optional
       `evidence.scan.on_unknown: "allow"` field in the new contract. Emit
-      the established shape for default/block. Teach the [manifest parser](../src/stages/package-stage/package-manifest.ts),
-      [model](../src/model/package-manifest.ts), [schema](../schemas/package-manifest.schema.json)
+      the established shape for default/block. Teach the [manifest parser](../../src/stages/package-stage/package-manifest.ts),
+      [model](../../src/model/package-manifest.ts), [schema](../../schemas/package-manifest.schema.json)
       and acceptance checks to recognize the extension and preserve strict
       keys. Read old successful bundles with the new release. An older strict
       reader can reject the opt-in shape; document producer/Deploy version
@@ -196,8 +239,8 @@ With `fail_on: [high, critical]`, require the following results.
 
 - [x] Cover every row plus `[high]` with Critical only, normalized casing,
       duplicate vulnerability IDs, and a clean sibling alongside a failed
-      target. Use [scan tests](../test/application-image-scan.test.ts),
-      [batch tests](../test/oci-package-results.test.ts), metadata/schema and
+      target. Use [scan tests](../../test/application-image-scan.test.ts),
+      [batch tests](../../test/oci-package-results.test.ts), metadata/schema and
       manifest round-trip tests. Drive one failure through each public
       packaging path. Check zero publication/signing calls and absent success
       manifest. Keep deterministic tests independent of the live Grype DB.
@@ -205,9 +248,9 @@ With `fail_on: [high, critical]`, require the following results.
 ## Phase 3 — Recover original evidence from the failed invocation
 
 Today `scanImage` holds a Dagger `File`; throwing loses the return value.
-[Package assembly](../src/stages/package-stage/execute-package-plans.ts)
+[Package assembly](../../src/stages/package-stage/execute-package-plans.ts)
 exports evidence after finalization. Public Package functions return a
-`Directory`, and [workflow](../src/workflow/workflow.ts) returns a string.
+`Directory`, and [workflow](../../src/workflow/workflow.ts) returns a string.
 A second call can execute a different scan against an updated database.
 
 - [x] Keep the original Grype `File` from the exact scanner execution through
@@ -222,9 +265,9 @@ A second call can execute a different scan against an updated database.
       core. In the evidence-capable caller, retain the result in one Dagger
       session, export its private directory, then surface the original failed
       status. Keep diagnostic export errors independently identifiable. Wire
-      changes consistently through the [module API](../src/index.ts), [local
-      source adapter](../src/local-source/local-source.ts), [launcher](../github-action/rush-delivery-local)
-      and [Action input preparation](../github-action/prepare-workflow.sh).
+      changes consistently through the [module API](../../src/index.ts), [local
+      source adapter](../../src/local-source/local-source.ts), [launcher](../../github-action/rush-delivery-local)
+      and [Action input preparation](../../github-action/prepare-workflow.sh).
       Where a caller-driven private sink is a smaller working design,
       it must satisfy the same one-run byte identity, isolation and failure
       tests. Record which transport works and its invocation here.
@@ -258,7 +301,7 @@ A second call can execute a different scan against an updated database.
 ## Phase 4 — Read back the published OCI bytes
 
 - [x] Replace the second `from <published reference> | as-tarball` in the
-      [one-image runner](../test/scripts/run-oci-acceptance.sh). Start with
+      [one-image runner](../../test/scripts/run-oci-acceptance.sh). Start with
       the validated `repository@sha256:…` from Package. Read the original
       manifest by digest with the correct media type, then its config and
       compressed layers by descriptor. Build a local OCI layout/archive
@@ -284,14 +327,14 @@ A second call can execute a different scan against an updated database.
       the supported platform, or reject it explicitly; never substitute the
       child digest for the root. Preserve the existing archive/decompression
       limits and bound registry transfers, entry counts and temporary storage.
-- [x] Reuse the [archive verifier](../test/scripts/verify-oci-acceptance.mjs)
+- [x] Reuse the [archive verifier](../../test/scripts/verify-oci-acceptance.mjs)
       for config/history, decompressed layer contents, archive envelope and
       existing protected-value/routing checks. Keep independent Cosign image
       signature, SPDX and SLSA attestations bound to the exact reference,
       local evidence hashes and digest-only Deploy. Verify archive identity
       and protected bytes before invoking the fixture's Deploy step, and
       retain the final Deploy result verification.
-- [x] In [harness tests](../test/oci-acceptance-harness.test.ts), replace
+- [x] In [harness tests](../../test/oci-acceptance-harness.test.ts), replace
       assertions that require the old Dagger export. Test a valid exact-byte
       archive. Change one byte (same length) in turn in manifest, config,
       and layer **without updating the expected digest/descriptors**. Require
@@ -309,15 +352,15 @@ A second call can execute a different scan against an updated database.
       `npm --prefix website-docusaurus run sync-versioned-docs` in an
       isolated checkout with all referenced tags. The generator recreates
       its output tree. Review the new docs/sidebar/list and verify all older
-      snapshots match the baseline. Use [development instructions](../docs/development.md).
+      snapshots match the baseline. Use [development instructions](../../docs/development.md).
 - [x] Update root schemas and create a complete `schemas/v0.10.0/` snapshot
       with exact versioned IDs, editor hints and tests. Preserve every released
       schema directory, especially v0.9.1. Validate old and new metadata and
       successful handoffs against their proper schemas, including filesystem
       consumers, provider-off, and separately restored v0.9.1 OCI bundles.
-- [x] Update the [OCI production guide](../docs/oci-application-images.md),
-      [troubleshooting](../docs/oci-application-image-troubleshooting.md),
-      [tutorial](../docs/tutorial/oci-application-images/README.md), API,
+- [x] Update the [OCI production guide](../../docs/oci-application-images.md),
+      [troubleshooting](../../docs/oci-application-image-troubleshooting.md),
+      [tutorial](../../docs/tutorial/oci-application-images/README.md), API,
       Action/CLI usage, canonical example, upgrade guide and maintainer docs.
       Show default and opt-in policy, expected counts for the supplied JSON,
       a failing invocation with private evidence recovery and a shareable
@@ -329,7 +372,7 @@ A second call can execute a different scan against an updated database.
 - [x] Align README/module/Action pins, both sites' current docs trees,
       version selectors, schema URLs, provenance builder ID/buildType,
       release smoke defaults and verifiers. Update
-      [documentation contracts](../test/documentation-contract.test.ts) and
+      [documentation contracts](../../test/documentation-contract.test.ts) and
       the launcher checksum if its bytes changed. Check active examples for
       stale values individually. Preserve tag-specific references in historical
       docs, fixtures and compatibility tests.
@@ -338,7 +381,7 @@ A second call can execute a different scan against an updated database.
 
 - [x] Install root dependencies with `yarn install --frozen-lockfile`. Run
       direct `npm test` as a normal user in a clean checkout, matching
-      [PR CI](../.github/workflows/ci.yml). Commit candidate changes before
+      [PR CI](../../.github/workflows/ci.yml). Commit candidate changes before
       running `npm run self-check:clean`, which archives HEAD and runs
       `yarn typecheck` and tests with Dagger's generated SDK. Keep direct
       non-root CI independent of ignored SDK state. Run applicable shell
@@ -349,7 +392,7 @@ A second call can execute a different scan against an updated database.
       and `npm run site:docusaurus:build`. Check links, rendered examples,
       version selection, editor schemas and archive immutability.
 - [x] Add a reproducible **cold-engine** job or equivalent maintained harness
-      to [manual OCI acceptance](../.github/workflows/oci-acceptance.yml).
+      to [manual OCI acceptance](../../.github/workflows/oci-acceptance.yml).
       Start from empty engine storage on the exact candidate SHA. Record the
       handshake; make `ping` the first module call, then run the original
       full one-image fixture. The existing live job warms the engine with
@@ -358,20 +401,20 @@ A second call can execute a different scan against an updated database.
       credentials and repository scope. Require build, Grype, publish, sign,
       both attestations, exact-byte readback, protected-value checks, Deploy
       and verified cleanup. Use infrastructure owned for this test.
-- [ ] Also run the existing credentialed `live-oci` and
+- [x] Also run the existing credentialed `live-oci` and
       `v081-live-matrix` jobs, including the security and provider/toolchain
       engine gates, all eight matrix scenarios and cleanup verification.
       Record the workflow head SHA, test outcomes and safe run links. Keep
       ordinary PR CI read-only. Missing live credentials, a timed-out
       mutation or unverifiable cleanup leaves the live gate open; reconcile
       actual registry state before retrying.
-- [ ] In [consumer smoke](../.github/workflows/release-smoke.yml) dispatch
+- [x] In [consumer smoke](../../.github/workflows/release-smoke.yml) dispatch
       with `target_ref=<candidate SHA>`, `expected_commit=<same full SHA>`,
       `verify_release_asset=false`. Require all eight combinations of the
       four consumer surfaces with filesystem-only and OCI provider-off.
       Review and merge through the repository flow. Re-run release gates
       against the exact merged SHA, including cold live acceptance and smoke.
-- [ ] After all pre-tag gates pass, create the **new** annotated Rush release
+- [x] After all pre-tag gates pass, create the **new** annotated Rush release
       tag on that merged SHA. Publish release notes with operator policy,
       evidence access, Dagger CLI/engine pair and upgrade steps. Attach the
       byte-matched `github-action/rush-delivery-local` as `rush-delivery-local`
@@ -380,7 +423,7 @@ A second call can execute a different scan against an updated database.
       verify the downloaded checksum, Pages deployment, new schema URLs and
       archived v0.9.1 docs. Record any post-tag discrepancy against that
       immutable tag and use a corrective release if needed.
-- [ ] Append evidence here before archiving: implementation/merge SHAs,
+- [x] Append evidence here before archiving: implementation/merge SHAs,
       selected Dagger pair and cold handshake, scan matrix and private
       recovery test results, tamper controls, live runs and cleanup, consumer
       smoke links, tag/asset digest and public docs/schema links. Keep raw
