@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
-
 import {
   dag,
+  ReturnType as DaggerReturnType,
   type Container,
   type Directory,
   type File,
   type Platform,
+  type Socket,
 } from "@dagger.io/dagger";
 
 import type {
@@ -18,6 +18,7 @@ import { dockerfilePathInsideBuildContext } from "./docker-build-context.ts";
 import type { OciImagePackagePlan } from "../stages/package-stage/package-action-plan.ts";
 import {
   OciPackageOperationError,
+  type ScanRetention,
   type OciPackageFinalization,
 } from "../stages/package-stage/oci-package-results.ts";
 import {
@@ -41,7 +42,23 @@ import {
 import { sanitizeRegistryPublicationFailure } from "./publication-failure.ts";
 import { isolateApplicationImagePreparationCoordinates } from "./preparation-boundary.ts";
 import type { ResolvedApplicationImageProvider } from "./resolve-provider.ts";
-import { rejectedVulnerabilities, type GrypeReport } from "./scan-policy.ts";
+import { type ScanAssessment, formatScanAssessment } from "./scan-policy.ts";
+
+// Multi-platform digest for the node:24-bookworm-slim evidence helper.
+const EVIDENCE_HELPER =
+  "node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8";
+
+function scanHelper(file: File, entrypoint: string): Container {
+  const source = dag
+    .currentModule()
+    .source()
+    .directory("src/application-images");
+  return dag
+    .container()
+    .from(EVIDENCE_HELPER)
+    .withMountedFile("/report", file)
+    .withMountedFile("/" + entrypoint, source.file(entrypoint));
+}
 
 export { COSIGN_IMAGE, COSIGN_VERSION };
 
@@ -72,6 +89,7 @@ export type PackageApplicationImageOptions = {
 };
 
 export type PrepareApplicationImageOptions = {
+  scanEvidenceSocket?: Socket;
   gitSha: string;
   sourceRepositoryUrl?: string;
 };
@@ -86,6 +104,7 @@ export type PreparedApplicationImage = {
   sbom: File;
   scan: File;
   scanPolicy: VulnerabilitySeverity[];
+  onUnknown?: "allow" | "block";
   sourceRepositoryUrl: string;
   target: string;
 };
@@ -100,8 +119,16 @@ type SpdxReport = {
 };
 
 async function sha256File(file: File): Promise<string> {
-  const contents = await file.contents();
-  return `sha256:${createHash("sha256").update(contents).digest("hex")}`;
+  // File.digest is a Dagger object identity, not sha256sum of the raw bytes.
+  const output = await dag
+    .container()
+    .from(EVIDENCE_HELPER)
+    .withMountedFile("/document", file)
+    .withExec(["sha256sum", "/document"])
+    .stdout();
+  const digest = /^([0-9a-f]{64})  \/document\n$/u.exec(output)?.[1];
+  if (!digest) throw new Error("Cannot verify package evidence digest.");
+  return "sha256:" + digest;
 }
 
 function buildImageContainer(
@@ -172,9 +199,8 @@ async function generateSbom(imageTarball: File): Promise<File> {
 async function scanImage(
   repo: Directory,
   imageTarball: File,
-  policy: VulnerabilitySeverity[],
   ignoreFile?: string,
-): Promise<File> {
+): Promise<{ file?: File; failed: boolean }> {
   const outputPath = "/output/scan.json";
   const args = [
     "/grype",
@@ -202,19 +228,15 @@ async function scanImage(
     args.push("--config", "/config/grype.yaml");
   }
 
-  container = container.withExec(args);
-  await container.sync();
-  const reportFile = container.file(outputPath);
-  const report = JSON.parse(await reportFile.contents()) as GrypeReport;
-  const rejected = rejectedVulnerabilities(report, policy);
-
-  if (rejected.count > 0) {
-    throw new Error(
-      `OCI image vulnerability policy rejected ${rejected.count} finding(s) at severities ${policy.join(", ")}${rejected.ids.length > 0 ? `: ${rejected.ids.join(", ")}` : "."}`,
-    );
-  }
-
-  return reportFile;
+  // A nonzero scanner can leave a partial report. Retain its exact bytes,
+  // but never parse it as a complete assessment or allow publication.
+  container = container.withExec(args, { expect: DaggerReturnType.Any });
+  const failed = (await container.exitCode()) !== 0;
+  const file = await container
+    .file(outputPath)
+    .sync()
+    .catch(() => undefined);
+  return { file, failed: failed || file === undefined };
 }
 
 function evidenceFailureStage(index: number, error: unknown): string {
@@ -224,14 +246,6 @@ function evidenceFailureStage(index: number, error: unknown): string {
     return message.startsWith("Syft did not produce")
       ? "SPDX SBOM validation"
       : "Syft SBOM generation";
-  }
-
-  if (message.startsWith("Grype produced invalid scanner output")) {
-    return "Grype scanner output validation";
-  }
-
-  if (message.startsWith("OCI image vulnerability policy rejected")) {
-    return "Grype vulnerability policy";
   }
 
   return "Grype scan execution";
@@ -245,7 +259,7 @@ function formatProvenance(
     {
       buildDefinition: {
         buildType:
-          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.9.1",
+          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0",
         externalParameters: {
           context: prepared.context,
           dockerfile: prepared.dockerfile,
@@ -266,7 +280,7 @@ function formatProvenance(
       },
       runDetails: {
         builder: {
-          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.9.1",
+          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0",
         },
         metadata: {
           invocationId: `${prepared.target}:${prepared.gitSha}:${imageDigest}`,
@@ -357,7 +371,7 @@ export async function prepareApplicationImage(
 
   const evidence = await Promise.allSettled([
     generateSbom(imageTarball),
-    scanImage(repo, imageTarball, plan.scan.fail_on, plan.scan.ignore_file),
+    scanImage(repo, imageTarball, plan.scan.ignore_file),
   ]);
   const failedStages = evidence.flatMap((outcome, index) =>
     outcome.status === "rejected"
@@ -365,13 +379,67 @@ export async function prepareApplicationImage(
       : [],
   );
 
-  if (failedStages.length > 0) {
-    throw new OciPackageOperationError(failedStages.join(" and "));
-  }
-
   const [sbomResult, scanResult] = evidence;
+  const scanFile =
+    scanResult.status === "fulfilled" ? scanResult.value.file : undefined;
+  const scanFailed =
+    scanResult.status === "fulfilled" && scanResult.value.failed;
+  if (scanFailed) failedStages.push("Grype scan execution");
+  let assessment: ScanAssessment | undefined;
+  if (scanFile && !scanFailed) {
+    try {
+      const source = dag
+        .currentModule()
+        .source()
+        .directory("src/application-images");
+      const summary = await scanHelper(scanFile, "assess-scan-file.mjs")
+        .withMountedFile("/scan-policy.ts", source.file("scan-policy.ts"))
+        .withExec([
+          "node",
+          "--experimental-strip-types",
+          "/assess-scan-file.mjs",
+          plan.scan.fail_on.join(","),
+          plan.scan.on_unknown ?? "block",
+        ])
+        .stdout();
+      assessment = JSON.parse(summary) as ScanAssessment;
+      if (assessment.blocked) failedStages.push("Grype vulnerability policy");
+    } catch {
+      failedStages.push("Grype scanner output validation");
+    }
+  }
+  if (failedStages.length > 0) {
+    let retention: ScanRetention = "no-report";
+    if (scanFile) {
+      retention = "no-private-destination";
+      if (options.scanEvidenceSocket) {
+        try {
+          await withFreshExecutionCache(
+            scanHelper(scanFile, "submit-scan-evidence.mjs"),
+            "retain-scan",
+          )
+            .withUnixSocket("/sink.sock", options.scanEvidenceSocket)
+            .withExec(["node", "/submit-scan-evidence.mjs", target])
+            .sync();
+          retention = "retained";
+        } catch {
+          retention = "retention-failed";
+        }
+      }
+    }
+    throw new OciPackageOperationError(
+      failedStages.join(" and "),
+      undefined,
+      assessment,
+      retention,
+    );
+  }
+  if (assessment)
+    console.log(
+      `[package] ${target} Grype: ${formatScanAssessment(assessment)}`,
+    );
 
-  if (sbomResult.status !== "fulfilled" || scanResult.status !== "fulfilled") {
+  if (sbomResult.status !== "fulfilled" || !scanFile) {
     throw new OciPackageOperationError("evidence preparation");
   }
 
@@ -383,8 +451,9 @@ export async function prepareApplicationImage(
     platform: plan.platform,
     preparedSubject,
     sbom: sbomResult.value,
-    scan: scanResult.value,
+    scan: scanFile,
     scanPolicy: plan.scan.fail_on,
+    onUnknown: plan.scan.on_unknown,
     sourceRepositoryUrl,
     target,
   };
@@ -491,6 +560,7 @@ export async function finalizeApplicationImage(
             digest: await sha256File(prepared.scan),
             path: scanPath,
             policy: prepared.scanPolicy,
+            ...(prepared.onUnknown === "allow" ? { on_unknown: "allow" } : {}),
             result: "passed",
             scanner: `grype-${GRYPE_VERSION}`,
           },

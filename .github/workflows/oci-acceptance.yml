@@ -23,22 +23,38 @@ jobs:
       - name: Install pinned Dagger CLI
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.20.7
+          version: v0.21.12
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile
 
-      - name: Prove security boundaries on the pinned engine
-        run: npm run test:dagger-security-engine
-
-      - name: Prove provider-backed mixed-language Rush toolchain caching
+      - name: Verify the first module call on the fresh hosted runner
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bash test/scripts/run-rush-toolchain-provider-engine.sh
+          DAGGER_NO_NAG: "1"
+          NO_COLOR: "1"
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          dagger version
+          # No scanner inputs or registry credentials exist at this step.
+          # Preserve startup diagnostics even if the SDK constructor fails.
+          if ! dagger --progress=plain call ping >"${RUNNER_TEMP}/ping.out" 2>"${RUNNER_TEMP}/ping.log"; then
+            tail -80 "${RUNNER_TEMP}/ping.log" >&2
+            exit 1
+          fi
+          sed -E 's/\x1B\[[0-9;]*m//g' "${RUNNER_TEMP}/ping.log" >"${RUNNER_TEMP}/ping.plain"
+          if ! grep -E 'client-version=v0\.21\.12([[:space:]"]|$)' "${RUNNER_TEMP}/ping.plain" | grep -E 'server-version=v0\.21\.12([[:space:]"]|$)'; then
+            tail -80 "${RUNNER_TEMP}/ping.plain" >&2
+            echo 'Cold ping did not confirm both pinned handshake versions.' >&2
+            exit 1
+          fi
+          if [[ $(cat "${RUNNER_TEMP}/ping.out") != 'rush-delivery ready' ]]; then
+            echo 'Cold ping returned unexpected stdout.' >&2
+            exit 1
+          fi
 
       - name: Run project-controlled dynamic-coordinate GHCR acceptance
+        id: acceptance
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OCI_ACCEPTANCE_DIAGNOSTIC_PATH: ${{ runner.temp }}/rush-delivery-oci-acceptance-diagnostic.txt
@@ -60,8 +76,21 @@ jobs:
             exit 1
           fi
 
+      - name: Prove security boundaries on the pinned engine
+        run: npm run test:dagger-security-engine
+
+      - name: Recover deterministic rejected reports through all Package entrypoints
+        run: bash test/scripts/run-scan-rejection-engine.sh
+
+      - name: Prove provider-backed mixed-language Rush toolchain caching
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash test/scripts/run-rush-toolchain-provider-engine.sh
+
       - name: Preserve controlled acceptance diagnostic
-        if: ${{ always() }}
+        if: ${{ always() && steps.acceptance.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rush-delivery-oci-acceptance-diagnostic
@@ -86,7 +115,7 @@ jobs:
       - name: Install pinned Dagger CLI
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.20.7
+          version: v0.21.12
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile

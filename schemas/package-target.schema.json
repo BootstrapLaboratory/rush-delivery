@@ -96,6 +96,7 @@
               "required": ["fail_on"],
               "additionalProperties": false,
               "properties": {
+                "on_unknown": { "enum": ["block", "allow"] },
                 "fail_on": {
                   "type": "array",
                   "minItems": 1,

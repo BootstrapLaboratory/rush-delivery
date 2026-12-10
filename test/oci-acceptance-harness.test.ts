@@ -115,6 +115,7 @@ function createOciImageArchive(
   compression: "gzip" | "zstd",
   historyCommand = "deterministic acceptance fixture",
   indexReference?: string,
+  fault?: "missing-layer" | "wrong-manifest-size",
 ): { archive: Buffer; manifestDigest: string } {
   const uncompressedLayer = createTar([
     { contents: Buffer.from(layerPayload, "utf8"), name: "payload.txt" },
@@ -165,7 +166,7 @@ function createOciImageArchive(
           digest: manifestDigest,
           mediaType: "application/vnd.oci.image.manifest.v1+json",
           platform: { architecture: "amd64", os: "linux" },
-          size: manifest.length,
+          size: manifest.length + (fault === "wrong-manifest-size" ? 1 : 0),
           ...(indexReference
             ? {
                 annotations: {
@@ -198,7 +199,10 @@ function createOciImageArchive(
       },
       {
         contents: layer,
-        name: `blobs/sha256/${layerDigest.slice("sha256:".length)}`,
+        name:
+          fault === "missing-layer"
+            ? "unreferenced"
+            : `blobs/sha256/${layerDigest.slice("sha256:".length)}`,
       },
     ]),
     manifestDigest,
@@ -1416,7 +1420,11 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
     source,
     /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger --silent call --json deploy-release/,
   );
-  assert.match(source, /with-registry-auth.+from.+as-tarball/);
+  assert.match(
+    source,
+    /with-mounted-secret \/run\/registry-auth.json.+with-exec.+published_reference.+published-image.tar/,
+  );
+  assert.doesNotMatch(source, /from \$\{published_reference\}.+as-tarball/);
   assert.doesNotMatch(
     source,
     /oci_acceptance_retry_read[\s\S]{0,300}build-and-package-deploy-targets/,
@@ -1563,12 +1571,12 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.9.1",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0",
       resolvedDependencies: [{ digest: { gitCommit: gitSha } }],
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.9.1",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },
@@ -1677,9 +1685,76 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     assert.equal(success.status, 0);
     assert.match(success.stdout, /signed evidence and digest-only Deploy/);
 
+    // Change data, not the tar header or descriptors. Use the same verifier
+    // as the live pre-Deploy readback check for all three blob classes.
+    let damagedBlobs = 0;
+    for (let offset = 0; offset < safeImageArchive.archive.length; ) {
+      const buffer = Buffer.from(safeImageArchive.archive);
+      const header = buffer.subarray(offset, offset + 512);
+      if (header.every((b) => b === 0)) break;
+      const size = Number.parseInt(header.toString("ascii", 124, 136), 8);
+      if (header.toString("ascii", 0, 100).startsWith("blobs/sha256/")) {
+        buffer[offset + 512] ^= 1;
+        writeFileSync(imageTarball, buffer);
+        const run = spawnSync(
+          process.execPath,
+          [
+            verifierPath,
+            outputDirectory,
+            gitSha,
+            protectedValuesFile,
+            repository,
+            imageTarball,
+            "",
+            dockerConfigFile,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.notEqual(run.status, 0);
+        assert.match(run.stderr, /descriptor does not match its blob/);
+        assert.equal(run.stderr.includes(token), false);
+        damagedBlobs++;
+      }
+      offset += 512 + Math.ceil(size / 512) * 512;
+    }
+    assert.equal(damagedBlobs, 3);
+
+    for (const [fault, reason] of [
+      ["missing-layer", /image layer is missing a required file/],
+      ["wrong-manifest-size", /manifest descriptor does not match its blob/],
+    ] as const) {
+      const damaged = createOciImageArchive(
+        "safe image payload\n",
+        "gzip",
+        undefined,
+        undefined,
+        fault,
+      );
+      assert.equal(damaged.manifestDigest, imageDigest);
+      writeFileSync(imageTarball, damaged.archive);
+      const rejected = spawnSync(
+        process.execPath,
+        [
+          verifierPath,
+          outputDirectory,
+          gitSha,
+          protectedValuesFile,
+          repository,
+          imageTarball,
+          "",
+          dockerConfigFile,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, reason);
+      assert.equal(rejected.stderr.includes(token), false);
+    }
+
     const wrongImageArchive = createOciImageArchive(
-      "different safe image payload\n",
-      "zstd",
+      "safe image payload\n",
+      "gzip",
+      "changed creation history; identical layer bytes",
     );
     writeFileSync(imageTarball, wrongImageArchive.archive);
     const rejectedWrongImage = spawnSync(

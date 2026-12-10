@@ -38,7 +38,7 @@ independent three-way verification, full tagged/untagged cleanup, and exact live
 registry acceptance; never update only the version/digest and assume compatible
 artifact semantics.
 
-The pinned Dagger `v0.20.7` engine requires `Container.withExec` stdout
+The pinned Dagger `v0.21.12` engine requires `Container.withExec` stdout
 redirection to resolve to a writable regular file in the container filesystem.
 It rejects `redirectStdout: "/dev/null"` before starting the command with
 `Error: open redirect stdout file: cannot resolve path "/dev/null"`. Keep the
@@ -97,10 +97,10 @@ docs. When adding or renaming public docs pages, update both:
 Schemas under [`../schemas`](../schemas) are copied into the static site during
 website builds and are published under `/rush-delivery/schemas/`. Exact release
 schemas also live under versioned subdirectories such as
-`/rush-delivery/schemas/v0.9.1/`.
+`/rush-delivery/schemas/v0.10.0/`.
 
 When releasing a version that changes schema behavior, create a new versioned
-schema snapshot such as `schemas/v0.9.1`, keep earlier directories immutable,
+schema snapshot such as `schemas/v0.10.0`, keep earlier directories immutable,
 and update the root schemas to the current release shape.
 
 ## Versioned Docusaurus Docs
@@ -143,3 +143,14 @@ Patch releases do not need a new docs snapshot when user-facing docs did not
 change. Versioned docs should point users at exact versioned schema URLs where
 editor stability matters, while root schema URLs continue to track the current
 release.
+
+## Qualifying OCI readback and startup
+
+On a fresh hosted runner, OCI acceptance requires the pinned CLI/engine
+handshake and exact `call ping` response before the one-image fixture. An
+SDK initialization failure precedes application code. The fixture verifies
+the signature and both attestations independently, fetches the published
+manifest and blobs by digest using pinned Skopeo, and checks their sizes and
+hashes before Deploy. Rebuilding an archive from an imported container is not
+a registry readback: identical layers can accompany different config/history
+and therefore a different signed subject. Mutation commands are never retried.

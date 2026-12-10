@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip, zstdDecompress } from "node:zlib";
@@ -216,27 +216,16 @@ function resolveOciManifest(entries, index) {
     );
   }
 
-  let descriptor = index.manifests[0];
-  for (let depth = 0; depth < 3; depth += 1) {
-    const contents = readOciBlob(
-      entries,
-      descriptor,
-      "Acceptance OCI manifest",
-    );
-    const document = parseJsonBuffer(contents, "Acceptance OCI manifest");
+  const descriptor = index.manifests[0];
+  const contents = readOciBlob(entries, descriptor, "Acceptance OCI manifest");
+  const document = parseJsonBuffer(contents, "Acceptance OCI manifest");
 
-    if (document.config && Array.isArray(document.layers)) {
-      return { digest: descriptor.digest, manifest: document };
-    }
-    if (!Array.isArray(document.manifests) || document.manifests.length !== 1) {
-      throw new Error(
-        "Acceptance OCI image index has an unsupported manifest shape.",
-      );
-    }
-    descriptor = document.manifests[0];
+  if (document.config && Array.isArray(document.layers)) {
+    return { digest: descriptor.digest, manifest: document };
   }
-
-  throw new Error("Acceptance OCI image index nesting exceeds its bound.");
+  throw new Error(
+    "Acceptance requires a single-platform image manifest, not a signed image index.",
+  );
 }
 
 function assertProtectedBufferAbsent(contents, label, protectedValues) {
@@ -305,6 +294,9 @@ async function inspectPublishedImageArchive(
   expectedDigest,
   inspectArchiveEnvelope = true,
 ) {
+  if ((await stat(imageTarball)).size > MAX_IMAGE_ARCHIVE_BYTES) {
+    throw new Error("Acceptance image archive exceeds its size bound.");
+  }
   const archive = await readFile(imageTarball);
   const entries = parseTarArchive(
     archive,
@@ -730,6 +722,7 @@ for (const [name, evidence] of Object.entries({
 
 if (
   artifact.evidence.scan.result !== "passed" ||
+  artifact.evidence.scan.on_unknown !== undefined ||
   artifact.evidence.scan.scanner !== "grype-0.116.1" ||
   JSON.stringify(artifact.evidence.scan.policy) !==
     JSON.stringify(["high", "critical"])
@@ -786,12 +779,12 @@ if (!provenance.runDetails?.metadata?.invocationId?.endsWith(artifact.digest)) {
 }
 if (
   provenance.buildDefinition?.buildType !==
-    "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.9.1" ||
+    "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0" ||
   provenance.runDetails?.builder?.id !==
-    "https://github.com/BootstrapLaboratory/rush-delivery@v0.9.1"
+    "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0"
 ) {
   throw new Error(
-    "Acceptance provenance does not identify the v0.9.1 builder contract.",
+    "Acceptance provenance does not identify the v0.10.0 builder contract.",
   );
 }
 

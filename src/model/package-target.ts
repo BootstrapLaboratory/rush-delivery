@@ -8,6 +8,7 @@ export type VulnerabilitySeverity =
   | "negligible";
 
 export type OciImageScanSpec = {
+  on_unknown?: "allow" | "block";
   fail_on: VulnerabilitySeverity[];
   ignore_file?: string;
 };

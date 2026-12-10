@@ -1,6 +1,6 @@
 # OCI Application-Image Troubleshooting
 
-Use this runbook for Rush Delivery `v0.9.1` OCI Package and digest-only Deploy
+Use this runbook for Rush Delivery `v0.10.0` OCI Package and digest-only Deploy
 failures. The central rule is simple: once registry mutation may have started,
 do not automatically replay the whole workflow. Inspect the subject, navigation
 tag, signatures, and attestations first.
@@ -11,6 +11,14 @@ inspection and cleanup links are in
 [Registry recipes](oci-registry-recipes.md).
 
 ## First Response
+
+For `Grype vulnerability policy`, share the six counters and effective
+policy; use the [private report procedure](upgrade-v0.10.0.md) for the exact
+bytes. `Grype scanner output validation` has no complete assessment; do not
+interpret it as zero findings. `Grype scan execution` means the scanner
+failed to finish. A registry readback failure after publish is different:
+inspect the immutable digest and registry state. A verifier digest mismatch
+is a failed verification even when the layers or signature look correct.
 
 1. Stop automatic retries and preserve the first sanitized failure.
 2. Record the entrypoint, dry/live mode, selected target names, provider name,

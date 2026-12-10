@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.9.1/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.0/package-target.schema.json
 name: control-plane-api
 artifact:
   kind: oci_image
@@ -7,6 +7,7 @@ artifact:
   image: control-plane-api
   platform: linux/amd64
   scan:
+    # Unrated findings block by default. Allow only with security-owner approval.
     fail_on:
       - high
       - critical

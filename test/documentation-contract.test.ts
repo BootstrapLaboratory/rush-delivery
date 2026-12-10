@@ -15,7 +15,7 @@ import {
   APPLICATION_IMAGE_CREDENTIAL_FIELDS,
   CURRENT_FRAMEWORK_DEPLOY_ENVIRONMENT_NAMES,
 } from "../src/application-images/environment-boundary.ts";
-import { rejectedVulnerabilities } from "../src/application-images/scan-policy.ts";
+import { assessGrypeReport } from "../src/application-images/scan-policy.ts";
 import { parseEnvFileContents } from "../src/env/env-file.ts";
 import type { PackageManifestArtifact } from "../src/model/package-manifest.ts";
 import { normalizeCredentialFreeRepositoryLocator } from "../src/source/repository-locator.ts";
@@ -25,9 +25,9 @@ import { parsePackageManifest } from "../src/stages/package-stage/package-manife
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
-const currentRelease = "v0.9.1";
-const previousRelease = "v0.9.0";
-const daggerVersion = "v0.20.7";
+const currentRelease = "v0.10.0";
+const previousRelease = "v0.9.1";
+const daggerVersion = "v0.21.12";
 
 type MarkdownFence = {
   body: string;
@@ -294,7 +294,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const docsFiles = await listFiles("docs", (file) => file.endsWith(".md"));
   const currentReferenceFiles = [
     "README.md",
-    ...docsFiles,
+    ...docsFiles.filter((file) => !/upgrade-v(?!0\.10\.0\.md$)/u.test(file)),
     "website/src/pages/index.astro",
     "website-docusaurus/src/pages/index.tsx",
   ];
@@ -372,7 +372,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   assert.equal(rootPackage.version, undefined);
   assert.equal(action.inputs["dagger-version"].default, daggerVersion);
   assert.equal(module.engineVersion, daggerVersion);
-  assert.match(devcontainer, /^ARG DAGGER_VERSION=0\.20\.7$/mu);
+  assert.match(devcontainer, /^ARG DAGGER_VERSION=0\.21\.12$/mu);
   assert.ok(
     action.runs.steps.some(
       (step) =>
@@ -388,7 +388,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     acceptanceWorkflowSource,
     /dagger\/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8\.4\.1/u,
   );
-  assert.match(acceptanceWorkflowSource, /version: v0\.20\.7/u);
+  assert.match(acceptanceWorkflowSource, /version: v0\.21\.12/u);
 
   const docusaurusConfig = await readRepoFile(
     "website-docusaurus/docusaurus.config.ts",
@@ -425,8 +425,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     "website-docusaurus/src/pages/index.tsx",
   ]) {
     const source = await readRepoFile(homepage);
-    assert.match(source, /BootstrapLaboratory\/rush-delivery@v0\.9\.1/u);
-    assert.match(source, /\/schemas\/v0\.9\.1\//u);
+    assert.match(source, /BootstrapLaboratory\/rush-delivery@v0\.10\.0/u);
+    assert.match(source, /\/schemas\/v0\.10\.0\//u);
   }
 
   const packageImageSource = await readRepoFile(
@@ -434,11 +434,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   );
   assert.match(
     packageImageSource,
-    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.9\.1/u,
+    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.10\.0/u,
   );
   assert.match(
     packageImageSource,
-    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.9\.1/u,
+    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.10\.0/u,
   );
 
   const cosignSource = await readRepoFile("src/application-images/cosign.ts");
@@ -769,10 +769,10 @@ test("documented environment, scan, Cosign, and deploy-result contracts match co
       { vulnerability: { id: "CVE-HIGH", severity: "High" } },
     ],
   };
-  assert.deepEqual(rejectedVulnerabilities(criticalAndHighReport, ["high"]), {
-    count: 1,
-    ids: ["CVE-HIGH"],
-  });
+  assert.equal(
+    assessGrypeReport(criticalAndHighReport, ["high"]).blocked,
+    true,
+  );
   assert.match(
     guide,
     /`scan\.fail_on` is the exact set of rejected normalized severities\. It is not a\s+threshold/u,

@@ -1,4 +1,4 @@
-import { Directory, File } from "@dagger.io/dagger";
+import { Directory, File, type Socket } from "@dagger.io/dagger";
 
 import { activateApplicationImageProvider } from "../../application-images/activation.ts";
 import { parseCiPlan } from "../../ci-plan/parse-ci-plan.ts";
@@ -17,6 +17,7 @@ export async function buildAndPackageDeployTargets(
   gitSha: string = "",
   sourceRepositoryUrl: string = "",
   applicationImageProvider: string = "off",
+  scanEvidenceSocket?: Socket,
 ): Promise<Directory> {
   logSection("Build and package deploy targets");
 
@@ -59,6 +60,7 @@ export async function buildAndPackageDeployTargets(
     {
       applicationImageProviderActivation,
       frameworkMetadataRepo: repo,
+      scanEvidenceSocket,
       hostEnv,
       packageTargets,
     },

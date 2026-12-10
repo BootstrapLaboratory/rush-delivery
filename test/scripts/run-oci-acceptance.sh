@@ -6,6 +6,8 @@ OCI_ACCEPTANCE_REPO_ROOT="$(cd -- "${OCI_ACCEPTANCE_DIR}/../.." && pwd)"
 OCI_ACCEPTANCE_LIB="${OCI_ACCEPTANCE_DIR}/lib/oci-acceptance.sh"
 OCI_ACCEPTANCE_FIXTURE_SOURCE="${OCI_ACCEPTANCE_REPO_ROOT}/examples/oci-application-image-rush-repo"
 OCI_ACCEPTANCE_COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849"
+# quay.io/skopeo/stable:v1.20.0; use the manifest bytes, not a Dagger re-export.
+OCI_ACCEPTANCE_SKOPEO_IMAGE="quay.io/skopeo/stable@sha256:47853bb9fb24202af9110531ebd6e43c5f97701254ca290596640290d17942f4"
 OCI_ACCEPTANCE_GIT_SHA="0123456789abcdef0123456789abcdef01234567"
 OCI_ACCEPTANCE_TEMP_ROOT="${TMPDIR:-/tmp}"
 OCI_ACCEPTANCE_TEMP="$(mktemp -d "${OCI_ACCEPTANCE_TEMP_ROOT%/}/rush-delivery-oci-acceptance.XXXXXX")"
@@ -444,6 +446,27 @@ process.stdout.write(manifest.artifacts["control-plane-api"].reference);
 ' "${output_directory}/.dagger/runtime/package-manifest.json"
 )"
 
+if [[ ${github_project_mode} == true ]]; then
+	# This bounded, read-only check distinguishes an authenticated private
+	# registry test from a successful read of a public package with credentials.
+	verify_private_package() {
+		local visibility
+		visibility="$(GH_TOKEN="${cleanup_github_token}" GH_HOST=github.com timeout 30s \
+			gh api --hostname github.com -H 'X-GitHub-Api-Version: 2022-11-28' \
+			"/orgs/bootstraplaboratory/packages/container/${repository_prefix#bootstraplaboratory/}%2Fcontrol-plane-api" \
+			--jq '.visibility' 2>/dev/null)" || return 1
+		[[ ${visibility} == private ]]
+	}
+	set +e
+	oci_acceptance_retry_read "${read_attempts}" "${read_delay_seconds}" verify_private_package
+	visibility_status=$?
+	set -e
+	if ((visibility_status != 0)); then
+		printf 'OCI acceptance: private GHCR package visibility could not be verified\n' >&2
+		exit 1
+	fi
+fi
+
 cosign_verification_log="${OCI_ACCEPTANCE_TEMP}/cosign-verification.log"
 verify_published_evidence() {
 	oci_acceptance_run_with_timeout \
@@ -482,14 +505,13 @@ assert_protected_capture \
 
 image_tarball="${OCI_ACCEPTANCE_TEMP}/published-image.tar"
 image_export_log="${OCI_ACCEPTANCE_TEMP}/image-export.log"
-export OCI_ACCEPTANCE_REGISTRY_TOKEN="${token}"
 
 export_published_image() {
 	oci_acceptance_run_with_timeout \
 		"${read_timeout_seconds}" \
 		"${image_export_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | with-registry-auth ${registry} ${username} \$(secret env://OCI_ACCEPTANCE_REGISTRY_TOKEN) | from ${published_reference} | as-tarball | export ${image_tarball}"
+		"container | from ${OCI_ACCEPTANCE_SKOPEO_IMAGE} | with-file /copy.sh \$(host | file ${OCI_ACCEPTANCE_DIR}/copy-acceptance-image.sh) | with-mounted-temp /scratch --size=536870912 | with-mounted-secret /run/registry-auth.json \$(secret file://${docker_config}) --mode=256 | with-exec --args=/bin/sh,/copy.sh,${published_reference} | file /tmp/published-image.tar | export ${image_tarball}"
 }
 
 set +e
@@ -499,7 +521,6 @@ oci_acceptance_retry_read \
 	export_published_image
 image_export_status=$?
 set -e
-unset OCI_ACCEPTANCE_REGISTRY_TOKEN
 if ((image_export_status != 0)); then
 	assert_protected_capture \
 		"${image_export_log}" "${protected_values_file}" "${docker_config}"
@@ -513,6 +534,11 @@ assert_protected_capture \
 	"${image_export_log}" "${protected_values_file}" "${docker_config}"
 
 routing_values_file="${OCI_ACCEPTANCE_TEMP}/public-routing-values.env"
+diagnostic_failure_class="verification-contract"
+diagnostic_failure_stage="bundle-verification"
+node "${OCI_ACCEPTANCE_DIR}/verify-oci-acceptance.mjs" \
+	"${output_directory}" "${OCI_ACCEPTANCE_GIT_SHA}" "${protected_values_file}" \
+	"${registry}/${repository_prefix}/control-plane-api" "${image_tarball}" "" "${docker_config}"
 printf 'RD_OCI_REPOSITORY_PREFIX=%s\n' "${repository_prefix}" >"${routing_values_file}"
 chmod 600 "${routing_values_file}"
 node "${OCI_ACCEPTANCE_DIR}/verify-oci-acceptance.mjs" \

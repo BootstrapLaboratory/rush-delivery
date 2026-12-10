@@ -6,7 +6,7 @@ GitHub Actions, split-stage handoff, and rollback. The checked-in
 [canonical example](../../../examples/oci-application-image-rush-repo) is the
 single source for the project files used throughout the tutorial.
 
-Rush Delivery `v0.9.1` keeps OCI application images opt-in. A repository whose
+Rush Delivery `v0.10.0` keeps OCI application images opt-in. A repository whose
 selected package artifacts are only `directory` or `rush_deploy_archive` does
 not need an application-image provider or OCI credentials.
 
@@ -16,7 +16,7 @@ For Chapters 1 and 2:
 
 - a Unix-like workstation with Git, Bash, `tar`, and `jq`;
 - Node.js 24 if you run the example directly outside Dagger;
-- Dagger CLI `v0.20.7` and a working Dagger engine;
+- Dagger CLI `v0.21.12` and a working Dagger engine;
 - network access for the initial module, base-image, Rush, and package pulls.
 
 Chapters 3 and later add Python 3, Cosign `3.1.2`, the GitHub CLI, a GHCR
@@ -37,11 +37,11 @@ state from another checkout.
 set -euo pipefail
 
 TUTORIAL_PARENT="${TMPDIR:-/tmp}/rush-delivery-oci-tutorial"
-SOURCE_CHECKOUT="${TMPDIR:-/tmp}/rush-delivery-v0.9.1-source"
+SOURCE_CHECKOUT="${TMPDIR:-/tmp}/rush-delivery-v0.10.0-source"
 
 test ! -e "${TUTORIAL_PARENT}"
 test ! -e "${SOURCE_CHECKOUT}"
-git clone --depth=1 --branch=v0.9.1 \
+git clone --depth=1 --branch=v0.10.0 \
   https://github.com/BootstrapLaboratory/rush-delivery.git \
   "${SOURCE_CHECKOUT}"
 mkdir -p "${TUTORIAL_PARENT}"
@@ -56,15 +56,15 @@ git config user.email "rush-delivery-tutorial@example.invalid"
 git add --all
 git commit -m "chore: initialize OCI image tutorial"
 
-export RUSH_DELIVERY_MODULE="github.com/BootstrapLaboratory/rush-delivery@v0.9.1"
+export RUSH_DELIVERY_MODULE="github.com/BootstrapLaboratory/rush-delivery@v0.10.0"
 export TUTORIAL_REPOSITORY="${TUTORIAL_PARENT}"
-export RUSH_DELIVERY_LOCAL="${TMPDIR:-/tmp}/rush-delivery-local-v0.9.1"
+export RUSH_DELIVERY_LOCAL="${TMPDIR:-/tmp}/rush-delivery-local-v0.10.0"
 
 curl --fail --location \
   --output "${RUSH_DELIVERY_LOCAL}" \
-  https://github.com/BootstrapLaboratory/rush-delivery/releases/download/v0.9.1/rush-delivery-local
+  https://github.com/BootstrapLaboratory/rush-delivery/releases/download/v0.10.0/rush-delivery-local
 printf '%s  %s\n' \
-  '35e60214455a84ee27078a0e71481565b1a6d8aab53ba90d511cf0d5970afc27' \
+  'e58a1ea11e927e15df0415b488303735893c0cc6a3f3548631bf1c54c0666a3b' \
   "${RUSH_DELIVERY_LOCAL}" | sha256sum --check --strict
 chmod 0755 "${RUSH_DELIVERY_LOCAL}"
 ```
@@ -72,12 +72,12 @@ chmod 0755 "${RUSH_DELIVERY_LOCAL}"
 Sanitized expected output:
 
 ```text
-Cloning into '/tmp/rush-delivery-v0.9.1-source'...
+Cloning into '/tmp/rush-delivery-v0.10.0-source'...
 Initialized empty Git repository in /tmp/rush-delivery-oci-tutorial/.git/
 [main (root-commit) <sha>] chore: initialize OCI image tutorial
 ```
 
-If `git clone` cannot resolve `v0.9.1`, the release has not been published to
+If `git clone` cannot resolve `v0.10.0`, the release has not been published to
 the selected remote. If `git commit` reports no files, confirm that
 `examples/oci-application-image-rush-repo` exists in that tag and that GNU or
 compatible `tar` honored `--strip-components=2`.
@@ -110,7 +110,7 @@ test "$(git status --porcelain)" = ""
 dagger version
 ```
 
-The last command should report `dagger v0.20.7`. A different CLI/engine version
+The last command should report `dagger v0.21.12`. A different CLI/engine version
 is outside the release's validated toolchain until the project explicitly
 certifies it.
 

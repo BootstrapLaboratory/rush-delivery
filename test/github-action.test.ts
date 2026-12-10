@@ -80,7 +80,7 @@ test("action metadata defines a composite action over dagger-for-github", () => 
     metadata.inputs["source-import-ignore-file"].default,
     ".dagger/source-import.ignore",
   );
-  assert.equal(metadata.inputs["dagger-version"].default, "v0.20.7");
+  assert.equal(metadata.inputs["dagger-version"].default, "v0.21.12");
   assert.equal(metadata.runs.using, "composite");
   assert.ok(
     metadata.runs.steps.some(
@@ -239,6 +239,9 @@ test("prepare workflow writes deploy env, runtime files, and Dagger args", async
   assert.match(outputs.args, /--dry-run=false/);
   assert.match(outputs.args, /--release-targets-json=/);
   assert.match(outputs.args, /--application-image-provider=release/);
+  assert.ok(outputs.args.includes("--scan-evidence-socket="));
+  assert.equal((await stat(outputs["scan-evidence-dir"])).mode & 0o777, 0o700);
+  await rm(path.join(outputs["scan-evidence-dir"], "sink.sock"));
   assert.match(outputs.args, /--workflow-env-file=/);
   assert.match(outputs.args, /--source-mode=git/);
   assert.match(

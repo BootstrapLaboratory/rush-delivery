@@ -11,7 +11,7 @@ export function isSafeApplicationImageTarget(target: string): boolean {
 export function assertSafeApplicationImageTarget(target: string): void {
   if (!isSafeApplicationImageTarget(target)) {
     throw new Error(
-      `OCI image package target "${target}" cannot be used as an evidence directory name.`,
+      "OCI image package target cannot be used as an evidence directory name.",
     );
   }
 }

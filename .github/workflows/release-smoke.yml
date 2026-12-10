@@ -7,7 +7,7 @@ on:
       target_ref:
         description: Released tag or immutable ref to verify.
         required: true
-        default: v0.9.1
+        default: v0.10.0
         type: string
       expected_commit:
         description: Expected full peeled commit SHA for target_ref.
@@ -118,7 +118,7 @@ jobs:
         if: ${{ contains(matrix.surface, 'module') || contains(matrix.surface, 'launcher') }}
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.20.7
+          version: v0.21.12
 
       - name: Exercise released remote module legacy path
         if: ${{ matrix.surface == 'remote-module-legacy' }}
