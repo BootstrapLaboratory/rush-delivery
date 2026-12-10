@@ -59,7 +59,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OCI_ACCEPTANCE_DIAGNOSTIC_PATH: ${{ runner.temp }}/rush-delivery-oci-acceptance-diagnostic.txt
           OCI_ACCEPTANCE_NAMESPACE_RECORD_PATH: ${{ runner.temp }}/rush-delivery-oci-acceptance-namespace.txt
-        run: bash test/scripts/run-oci-acceptance.sh
+        run: |
+          set -euo pipefail
+          checkout="${RUNNER_TEMP}/readback checkout with spaces"
+          git worktree add --quiet --detach "${checkout}" "${GITHUB_SHA}"
+          cd "${checkout}"
+          bash test/scripts/run-oci-acceptance.sh
 
       - name: Recover project-controlled GHCR acceptance namespace
         if: ${{ always() }}

@@ -1,0 +1,48 @@
+name: Verify the trusted failure consumer
+description: Hosted release-smoke fixture for the real composite Action.
+inputs:
+  module:
+    required: true
+    description: Disposable fixture module.
+  fixture:
+    required: true
+    description: Disposable consumer checkout.
+  revision:
+    required: true
+    description: Synthetic source revision.
+  protected:
+    required: true
+    description: Path to isolated fixture inputs.
+outputs:
+  recovered:
+    description: Written only after the actual failure handler checks the bytes.
+    value: ${{ steps.consume.outputs.recovered }}
+runs:
+  using: composite
+  steps:
+    - id: rejection
+      uses: ./release-source
+      with:
+        module: ${{ inputs.module }}
+        repo: ${{ inputs.fixture }}
+        git-sha: ${{ inputs.revision }}
+        source-mode: local_copy
+        application-image-provider: ghcr
+        deploy-env-file: ${{ inputs.protected }}
+        force-targets-json: '["control-plane-api"]'
+        dry-run: "false"
+        docker-socket: ""
+        include-github-env: "false"
+        scan-evidence-root: ${{ env.TEST_ACTION_STORE }}
+    - id: consume
+      if: ${{ failure() && steps.rejection.outcome == 'failure' }}
+      shell: bash
+      env:
+        REPORTS: ${{ steps.rejection.outputs.scan-evidence-dir }}
+        FIXTURE: ${{ inputs.fixture }}
+      run: |
+        set -euo pipefail
+        test "${REPORTS%/*}" = "${TEST_ACTION_STORE}"
+        cmp "${FIXTURE}/ci/fixture-report.json" "${REPORTS}/control-plane-api.grype.json"
+        test "$(stat -c %a "${REPORTS}/control-plane-api.grype.json")" = 600
+        printf 'recovered=true\n' >>"${GITHUB_OUTPUT}"

@@ -69,6 +69,7 @@ jobs:
           for tool in bash env uname cat mktemp sleep chmod rm rmdir dagger docker; do ln -s "$(command -v "${tool}")" "${bin_dir}/${tool}"; done
           store="$(mktemp -d)/retained evidence in a long private directory independent of the disposable unix socket pathname"
           mkdir -m 700 -- "${store}"
+          printf 'TEST_ACTION_STORE=%s\n' "${store}" >>"${GITHUB_ENV}"
           status=0
           PATH="${bin_dir}" DAGGER_PROGRESS=logs RUSH_DELIVERY_EVIDENCE_ROOT="${store}" "${asset}" --repo="${FIXTURE}" --module="${MODULE}" -- workflow \
             --git-sha="${REVISION}" --dry-run=false --application-image-provider=ghcr --deploy-env-file="${DEPLOY_ENV}" \
@@ -79,30 +80,21 @@ jobs:
       - id: rejection
         name: Exercise actual composite Action on a rejected scan
         continue-on-error: true
-        uses: ./release-source
+        uses: ./release-source/test/fixtures/rejected-action
         with:
           module: ${{ steps.fixture.outputs.module }}
-          repo: ${{ steps.fixture.outputs.fixture }}
-          git-sha: ${{ steps.fixture.outputs.sha }}
-          source-mode: local_copy
-          application-image-provider: ghcr
-          deploy-env-file: ${{ steps.fixture.outputs.protected }}
-          force-targets-json: '["control-plane-api"]'
-          dry-run: "false"
-          docker-socket: ""
-          include-github-env: "false"
+          fixture: ${{ steps.fixture.outputs.fixture }}
+          revision: ${{ steps.fixture.outputs.sha }}
+          protected: ${{ steps.fixture.outputs.protected }}
       - name: Verify the trusted failure consumer sees the original private bytes
         if: ${{ always() && steps.fixture.outcome == 'success' }}
         env:
           OUTCOME: ${{ steps.rejection.outcome }}
-          REPORTS: ${{ steps.rejection.outputs.scan-evidence-dir }}
-          FIXTURE: ${{ steps.fixture.outputs.fixture }}
+          RECOVERED: ${{ steps.rejection.outputs.recovered }}
         run: |
           set -euo pipefail
           test "${OUTCOME}" = failure
-          test -d "${REPORTS}"
-          cmp "${FIXTURE}/ci/fixture-report.json" "${REPORTS}/control-plane-api.grype.json"
-          test "$(stat -c %a "${REPORTS}/control-plane-api.grype.json")" = 600
+          test "${RECOVERED}" = true
       - name: Remove disposable fixture keys and inputs
         if: ${{ always() && steps.fixture.outputs.root != '' }}
         env:

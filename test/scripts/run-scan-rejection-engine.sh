@@ -13,7 +13,6 @@ mkdir "${tmp}/module" "${tmp}/consumer"
 git -C "${root}" archive HEAD | tar -xf - -C "${tmp}/module"
 cp -a "${tmp}/module/examples/oci-application-image-rush-repo/." "${tmp}/consumer/"
 fixture="${tmp}/consumer"
-node "${fixture}/apps/control-plane-api/scripts/build.mjs" >/dev/null
 git -C "${fixture}" init -q
 git -C "${fixture}" add .
 git -C "${fixture}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
@@ -51,13 +50,18 @@ if [[ ${1-} == --prepare-action ]]; then
 	exit 0
 fi
 launcher="${RD_TEST_LAUNCHER:-${root}/github-action/rush-delivery-local}"
+dagger --silent -m "${module}" call build-deploy-targets --repo="${fixture}" \
+	--ci-plan-file="${fixture}/ci/oci-plan.json" --dry-run=false export --path="${tmp}/built" >/dev/null
+test -f "${tmp}/built/apps/control-plane-api/dist/payload.txt"
 for entry in package-deploy-targets build-and-package-deploy-targets workflow; do
 	mkdir "${tmp}/${entry}"
-	args=(--repo="${fixture}" --dry-run=false --git-sha="${sha}" --application-image-provider=ghcr --deploy-env-file="${tmp}/deploy.env")
+	input_repo="${fixture}"
+	if [[ ${entry} == package-deploy-targets ]]; then input_repo="${tmp}/built"; fi
+	args=(--repo="${input_repo}" --dry-run=false --git-sha="${sha}" --application-image-provider=ghcr --deploy-env-file="${tmp}/deploy.env")
 	if [[ ${entry} == workflow ]]; then
 		args+=(--force-targets-json='["control-plane-api"]' --event-name=workflow_dispatch)
 	else
-		args+=(--ci-plan-file="${fixture}/ci/oci-plan.json")
+		args+=(--ci-plan-file="${input_repo}/ci/oci-plan.json")
 	fi
 	status=0
 	# Socket expansion belongs to the wrapped child after the listener starts.
@@ -66,7 +70,7 @@ for entry in package-deploy-targets build-and-package-deploy-targets workflow; d
 		DAGGER_PROGRESS=logs RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --repo="${fixture}" --module="${module}" -- workflow \
 			"${args[@]:1}" >"${tmp}/log" 2>&1 || status=$?
 	else
-		RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --with-scan-evidence "${fixture}" \
+		RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${launcher}" --with-scan-evidence "${input_repo}" \
 			bash -c 'exec dagger --progress=logs -m "$1" call "$2" "${@:3}" --scan-evidence-socket="${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"' \
 			bash "${module}" "${entry}" "${args[@]}" >"${tmp}/log" 2>&1 || status=$?
 	fi
@@ -86,13 +90,21 @@ for entry in package-deploy-targets build-and-package-deploy-targets workflow; d
 	printf 'Verified one rejected scan, private byte identity and no publication: %s\n' "${entry}"
 done
 
-for scenario in partial missing malformed sink-failure threshold oversized; do
+fixture="${tmp}/built"
+for scenario in partial missing malformed unrecognized unknown-only sink-failure threshold oversized helper-failure; do
 	printf '%s' "${scenario}" >"${fixture}/ci/fixture-mode"
 	printf '%s' '{"fixture-sensitive-id":' >"${fixture}/ci/fixture-report.json"
 	if [[ ${scenario} == threshold ]]; then
 		printf '%s\n' '{"matches":[{"vulnerability":{"id":"fixture-sensitive-id","severity":"High"}},{"vulnerability":{"id":"fixture-unrated","severity":"Unknown"}}]}' >"${fixture}/ci/fixture-report.json"
 	elif [[ ${scenario} == oversized ]]; then
 		truncate -s 67108865 "${fixture}/ci/fixture-report.json"
+	elif [[ ${scenario} == unknown-only ]]; then
+		printf '%s\n' '{"matches":[{"vulnerability":{"id":"fixture-sensitive-id","severity":"Unknown"}}]}' >"${fixture}/ci/fixture-report.json"
+	elif [[ ${scenario} == unrecognized ]]; then
+		printf '%s\n' '{"matches":[{"vulnerability":{"id":"fixture-sensitive-id","severity":"unexpected-rating"}}]}' >"${fixture}/ci/fixture-report.json"
+	elif [[ ${scenario} == helper-failure ]]; then
+		printf '%s\n' '{"matches":[]}' >"${fixture}/ci/fixture-report.json"
+		mv -- "${module}/src/application-images/assess-scan-file.mjs" "${tmp}/held-assessment.mjs"
 	fi
 	mkdir "${tmp}/${scenario}"
 	args=(--repo="${fixture}" --ci-plan-file="${fixture}/ci/oci-plan.json" --dry-run=false --git-sha="${sha}" --application-image-provider=ghcr --deploy-env-file="${tmp}/deploy.env")
@@ -112,6 +124,8 @@ for scenario in partial missing malformed sink-failure threshold oversized; do
 		;;
 	sink-failure | oversized) retention='retention-failed' ;;
 	threshold) reason='Grype scanner severity threshold and Grype vulnerability policy' ;;
+	unknown-only) reason='Grype vulnerability policy' ;;
+	helper-failure) reason='Grype assessment helper execution' ;;
 	*) ;;
 	esac
 	((status != 0))
@@ -120,11 +134,17 @@ for scenario in partial missing malformed sink-failure threshold oversized; do
 	if grep -Eq 'fixture-sensitive-id|OCI publication boundary crossed' "${tmp}/log"; then exit 1; fi
 	if [[ ${scenario} == threshold ]]; then
 		grep -Fq 'critical=0 high=1 medium=0 low=0 negligible=0 unknown=1' "${tmp}/log"
+	elif [[ ${scenario} == unknown-only ]]; then
+		grep -Fq 'critical=0 high=0 medium=0 low=0 negligible=0 unknown=1' "${tmp}/log"
 	elif grep -Eq 'critical=[0-9]' "${tmp}/log"; then exit 1; fi
 	if [[ ${retention} == retained ]]; then
 		files=("${tmp}/${scenario}"/rd-scan.*/control-plane-api.grype.json)
 		cmp -s "${fixture}/ci/fixture-report.json" "${files[0]}"
 	fi
+	if [[ ${scenario} == helper-failure ]]; then
+		mv -- "${tmp}/held-assessment.mjs" "${module}/src/application-images/assess-scan-file.mjs"
+	fi
+	printf 'Verified fail-closed classification and private retention: %s\n' "${scenario}"
 done
 
 node "${script_dir}/check-large-scan-handoff.mjs" "${module}" "${fixture}" "${sha}"

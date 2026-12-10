@@ -108,8 +108,8 @@ artifact:
 | `artifact.image`            | Yes      | Lowercase relative repository suffix. It contains no registry, tag, or digest. `/`, `.`, `_`, and `-` are allowed only in normalized name segments.                                                                                                                                                                                    |
 | `artifact.platform`         | Yes      | One normalized OCI platform such as `linux/amd64`. `v0.9.0` supports exactly one platform.                                                                                                                                                                                                                                             |
 | `artifact.scan.fail_on`     | Yes      | Non-empty unique list drawn from `critical`, `high`, `medium`, `low`, and `negligible`. This is an exact set, not a threshold.                                                                                                                                                                                                         |
-| `artifact.scan.ignore_file` | No       | Normalized repository-relative path to a Grype YAML configuration. Rush Delivery passes it to Grype with `--config`. |
-| `artifact.scan.on_unknown` | No | `block` (default) or `allow`. Does not override rated policy or scanner failures. |
+| `artifact.scan.ignore_file` | No       | Normalized repository-relative path to a Grype YAML configuration. Rush Delivery passes it to Grype with `--config`.                                                                                                                                                                                                                   |
+| `artifact.scan.on_unknown`  | No       | `block` (default) or `allow`. Does not override rated policy or scanner failures.                                                                                                                                                                                                                                                      |
 | `build.pass_env`            | No       | Host names projected unchanged into Rush Build. Active application-provider credential names are forbidden.                                                                                                                                                                                                                            |
 | `build.map_env`             | No       | Output name to host-source-name mapping. Both sides are checked against active provider credential names.                                                                                                                                                                                                                              |
 | `build.dry_run_defaults`    | No       | Dry-run fallback values for Build inputs. Active provider credential names are forbidden.                                                                                                                                                                                                                                              |
@@ -468,14 +468,14 @@ default) or `allow`. It cannot override rated blockers or scanner errors.
 If the Grype configuration sets its own severity threshold, its exit code 2
 also rejects the batch. Counters describe the validated report, not a bypass.
 
-| Tool                     | Version       | Digest-pinned image                                                                                      |
-| ------------------------ | ------------- | -------------------------------------------------------------------------------------------------------- |
-| Syft                     | `1.50.0`      | `anchore/syft@sha256:1288ea4c8b38767b4e620c1e312c8cb26b6e887a99b4f07ab6cd19fc6f225026`                   |
-| Grype                    | `0.116.1`     | `anchore/grype@sha256:1e71065c0a4cff3e6bd3b8add525ffac4343eb4971694eb90a31cf6d4d3e85db`                  |
-| Cosign                   | `3.1.2`       | `ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849` |
-| BusyBox preflight helper | `1.37.0-musl` | `busybox:1.37.0-musl@sha256:fc6dddc4c44b1bfe37f41cae8e67d1693828e8f42a91862816d7953e2c9d3f23`            |
-| Scan assessment and raw evidence SHA-256 | Node 24 (engine) | `node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` |
-| Portable receiver build, when host Node is absent | Go 1.26.4 (engine) | `golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648` |
+| Tool                                              | Version            | Digest-pinned image                                                                                      |
+| ------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| Syft                                              | `1.50.0`           | `anchore/syft@sha256:1288ea4c8b38767b4e620c1e312c8cb26b6e887a99b4f07ab6cd19fc6f225026`                   |
+| Grype                                             | `0.116.1`          | `anchore/grype@sha256:1e71065c0a4cff3e6bd3b8add525ffac4343eb4971694eb90a31cf6d4d3e85db`                  |
+| Cosign                                            | `3.1.2`            | `ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849` |
+| BusyBox preflight helper                          | `1.37.0-musl`      | `busybox:1.37.0-musl@sha256:fc6dddc4c44b1bfe37f41cae8e67d1693828e8f42a91862816d7953e2c9d3f23`            |
+| Scan assessment and raw evidence SHA-256          | Node 24 (engine)   | `node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`                           |
+| Portable receiver build, when host Node is absent | Go 1.26.4 (engine) | `golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648`                         |
 
 Include these engine images in the registry allowlist or internal mirror.
 Private receiver builds do not need a compiler on the host. See the

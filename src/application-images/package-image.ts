@@ -213,8 +213,8 @@ async function scanImage(
     args.push("--config", "/config/grype.yaml");
   }
 
-  // A nonzero scanner can leave a partial report. Retain its exact bytes,
-  // but never parse it as a complete assessment or allow publication.
+  // A nonzero scanner can leave a partial report. Preserve its bytes and
+  // status separately; even a valid threshold report cannot authorize publish.
   container = container.withExec(args, { expect: DaggerReturnType.Any });
   const exitCode = await container.exitCode();
   const file = await container

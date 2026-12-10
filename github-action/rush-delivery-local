@@ -91,7 +91,7 @@ const server = createServer(async (req, res) => {
   if (req.method !== "PUT" || !/^[A-Za-z0-9@._-]{1,240}$/.test(target) || [".",".."].includes(target) || !/^[0-9a-f]{64}$/.test(expected ?? "") || !Number.isSafeInteger(size) || size < 0 || size > 64*1024*1024) {
     res.writeHead(400).end(); return;
   }
-  const tmp = path.join(dir, "."+randomUUID());
+  const tmp = path.join(dir, ".receiving-"+randomUUID());
   let file;
   try {
     file = await open(tmp, "wx", 0o600);
@@ -142,6 +142,7 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 	ipc=""
 	evidence_pid=""
 	child_pid=""
+	# shellcheck disable=SC2329 # Registered as the EXIT trap.
 	close_private_receiver() {
 		if [[ -n ${evidence_pid} ]]; then
 			kill "${evidence_pid}" 2>/dev/null || true
@@ -151,9 +152,15 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 			rm -f -- "${ipc}/sink.sock" "${ipc}/receiver" "${ipc}/receiver.go"
 			rmdir -- "${ipc}" 2>/dev/null || true
 		fi
+		local partial
+		for partial in "${private_run}"/.receiving-*; do
+			[[ -f ${partial} && ${partial} != *.grype.json ]] || continue
+			rm -f -- "${partial}"
+		done
 		rmdir -- "${private_run}" 2>/dev/null || true
 	}
 	trap close_private_receiver EXIT
+	# shellcheck disable=SC2329 # Registered as the signal traps.
 	stop_private_child() {
 		if [[ -n ${child_pid} ]]; then
 			kill -TERM "${child_pid}" 2>/dev/null || true

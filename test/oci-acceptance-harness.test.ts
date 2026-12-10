@@ -1482,7 +1482,7 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
   );
   assert.match(
     source,
-    /with-mounted-secret \/home\/nonroot\/\.docker\/config\.json.+oci_acceptance_shell_literal "file:/,
+    /with-mounted-secret \/home\/nonroot\/\.docker\/config\.json.+\$\{auth_arg\}/,
   );
   assert.match(
     source,
@@ -1495,7 +1495,15 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
   assert.equal(source.match(/--mode=256 --owner=65532:65532/g)?.length, 2);
   assert.match(
     source,
-    /with-mounted-secret \/keys\/cosign\.pub.+oci_acceptance_shell_literal "file:/,
+    /with-mounted-secret \/keys\/cosign\.pub.+\$\{pubkey_arg\}/,
+  );
+  assert.match(
+    source,
+    /auth_arg="\$\(oci_acceptance_shell_literal "file:\/\/\$\{docker_config\}"/,
+  );
+  assert.match(
+    source,
+    /pubkey_arg="\$\(oci_acceptance_shell_literal "file:\/\/\$\{key_directory\}\/cosign\.pub"/,
   );
   assert.match(
     source,
@@ -1725,7 +1733,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     // Change data, not the tar header or descriptors. Use the same verifier
     // as the live pre-Deploy readback check for all three blob classes.
     let damagedBlobs = 0;
-    for (let offset = 0; offset < safeImageArchive.archive.length;) {
+    for (let offset = 0; offset < safeImageArchive.archive.length; ) {
       const buffer = Buffer.from(safeImageArchive.archive);
       const header = buffer.subarray(offset, offset + 512);
       if (header.every((b) => b === 0)) break;

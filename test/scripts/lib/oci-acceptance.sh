@@ -38,6 +38,7 @@ oci_acceptance_retry_read() {
 			case $? in
 			65) return 65 ;; # Known permanent integrity/size rejection.
 			66) return 66 ;; # Unclassified read error; do not assume a retry is safe/useful.
+			*) ;; # Other callbacks use nonzero to indicate a retryable read.
 			esac
 		fi
 

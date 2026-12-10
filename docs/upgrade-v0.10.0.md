@@ -19,6 +19,9 @@ Previously successful v0.9.1 bundles remain readable. Use the
 
 ## Retrieve the original report on a live failure
 
+For runnable commands with the sample repository, see the
+[clean-checkout and restored-Build examples](upgrade-v0.10.1.md#recover-the-original-report-from-a-clean-checkout).
+
 The Action and `rush-delivery-local -- ... workflow` create an owner-only
 directory outside the source tree when live OCI is selected. The Action
 output `scan-evidence-dir` identifies it for a subsequent trusted step with
@@ -27,13 +30,12 @@ For a split Package command, use the matching release launcher and supply
 the socket **as part of the original invocation**:
 
 ```bash
-# Start in the consumer repository. Set MODULE, GIT_SHA and DEPLOY_ENV_FILE
-# to the pinned Rush module, exact source revision and protected live env file.
-export MODULE GIT_SHA DEPLOY_ENV_FILE
-rush-delivery-local --with-scan-evidence "$PWD" bash -c '
-  exec dagger call -m "$MODULE" package-deploy-targets --repo=. \
-    --ci-plan-file=.dagger/runtime/ci-plan.json --git-sha="$GIT_SHA" \
-    --dry-run=false --application-image-provider=release \
+# BUILT_DIR is the trusted directory exported by build-deploy-targets.
+export MODULE GIT_SHA DEPLOY_ENV_FILE BUILT_DIR
+rush-delivery-local --with-scan-evidence "$BUILT_DIR" bash -c '
+  exec dagger -m "$MODULE" call package-deploy-targets --repo="$BUILT_DIR" \
+    --ci-plan-file="$BUILT_DIR/ci/oci-plan.json" --git-sha="$GIT_SHA" \
+    --dry-run=false --application-image-provider=ghcr \
     --deploy-env-file="$DEPLOY_ENV_FILE" \
     --scan-evidence-socket="$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET"'
 ```

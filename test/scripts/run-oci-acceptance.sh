@@ -262,6 +262,7 @@ fi
 
 export OCI_ACCEPTANCE_SIGNING_PASSWORD="${signing_password}"
 key_directory="${OCI_ACCEPTANCE_TEMP}/keys"
+keys_arg="$(oci_acceptance_shell_literal "${key_directory}")"
 mkdir -p "${key_directory}"
 
 diagnostic_failure_class="key-generation"
@@ -272,7 +273,7 @@ oci_acceptance_run_with_timeout \
 	"${key_generation_timeout_seconds}" \
 	"${key_generation_log}" \
 	env DAGGER_NO_NAG=1 dagger --silent -c \
-	"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-new-file /tmp/rush-delivery-key-generation-cache ${random_suffix} | with-secret-variable COSIGN_PASSWORD \$(secret env://OCI_ACCEPTANCE_SIGNING_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export $(oci_acceptance_shell_literal "${key_directory}")"
+	"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-new-file /tmp/rush-delivery-key-generation-cache ${random_suffix} | with-secret-variable COSIGN_PASSWORD \$(secret env://OCI_ACCEPTANCE_SIGNING_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export ${keys_arg}"
 key_generation_status=$?
 set -e
 set +e
@@ -468,12 +469,14 @@ if [[ ${github_project_mode} == true ]]; then
 fi
 
 cosign_verification_log="${OCI_ACCEPTANCE_TEMP}/cosign-verification.log"
+auth_arg="$(oci_acceptance_shell_literal "file://${docker_config}")"
+pubkey_arg="$(oci_acceptance_shell_literal "file://${key_directory}/cosign.pub")"
 verify_published_evidence() {
 	oci_acceptance_run_with_timeout \
 		"${read_timeout_seconds}" \
 		"${cosign_verification_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret $(oci_acceptance_shell_literal "file://${docker_config}")) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret $(oci_acceptance_shell_literal "file://${key_directory}/cosign.pub")) --mode=256 --owner=65532:65532 | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference} | sync"
+		"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret ${auth_arg}) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret ${pubkey_arg}) --mode=256 --owner=65532:65532 | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference} | sync"
 }
 
 set +e
@@ -505,6 +508,8 @@ assert_protected_capture \
 
 image_tarball="${OCI_ACCEPTANCE_TEMP}/published-image.tar"
 image_export_log="${OCI_ACCEPTANCE_TEMP}/image-export.log"
+copy_arg="$(oci_acceptance_shell_literal "${OCI_ACCEPTANCE_DIR}/copy-acceptance-image.sh")"
+archive_arg="$(oci_acceptance_shell_literal "${image_tarball}")"
 
 export_published_image() {
 	local status=0
@@ -512,7 +517,8 @@ export_published_image() {
 		"${read_timeout_seconds}" \
 		"${image_export_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | from ${OCI_ACCEPTANCE_SKOPEO_IMAGE} | with-file /copy.sh \$(host | file $(oci_acceptance_shell_literal "${OCI_ACCEPTANCE_DIR}/copy-acceptance-image.sh")) | with-mounted-temp /scratch --size=536870912 | with-mounted-secret /run/registry-auth.json \$(secret $(oci_acceptance_shell_literal "file://${docker_config}")) --mode=256 | with-exec --args=/bin/sh,/copy.sh,${published_reference} | file /tmp/published-image.tar | export $(oci_acceptance_shell_literal "${image_tarball}")" || status=$?
+		"container | from ${OCI_ACCEPTANCE_SKOPEO_IMAGE} | with-file /copy.sh \$(host | file ${copy_arg}) | with-mounted-temp /scratch --size=536870912 | with-mounted-secret /run/registry-auth.json \$(secret ${auth_arg}) --mode=256 | with-exec --args=/bin/sh,/copy.sh,${published_reference} | file /tmp/published-image.tar | export ${archive_arg}"
+	status=$?
 	((status != 0)) || return 0
 	if grep -Eqi 'RD_READBACK_SIZE_LIMIT|file size limit exceeded|digest mismatch|digest did not match|would change.*(digest|manifest)|preserv(e|ing).*digest.*(failed|impossible)' "${image_export_log}"; then return 65; fi
 	if ((status == 124 || status == 137)) || grep -Eqi 'connection (refused|reset)|context deadline|dial tcp|i/o timeout|network is unreachable|no such host|TLS handshake timeout|unexpected EOF' "${image_export_log}"; then return 1; fi
