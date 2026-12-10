@@ -36,31 +36,74 @@ rush_delivery_build_receiver() {
 	esac
 	cat >"${ipc}/receiver.go" <<'GOSRC'
 package main
-import ("crypto/sha256"; "fmt"; "io"; "log"; "net"; "net/http"; "os"; "path/filepath"; "regexp"; "time")
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+)
+
 var target = regexp.MustCompile(`^[A-Za-z0-9@._-]{1,240}$`)
 var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 func save(dir, name, sum string, n int64, body io.Reader) bool {
 	f, err := os.CreateTemp(dir, ".receiving-")
-	if err != nil {return false}
-	defer os.Remove(f.Name()); defer f.Close()
+	if err != nil {
+		return false
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
 	hash := sha256.New()
-	got, err := io.Copy(io.MultiWriter(f,hash),io.LimitReader(body,n+1))
-	if err!=nil || got!=n || fmt.Sprintf("%x",hash.Sum(nil))!=sum || f.Sync()!=nil || f.Close()!=nil {return false}
-	return os.Link(f.Name(), filepath.Join(dir,name+".grype.json"))==nil
+	got, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(body, n+1))
+	if err != nil || got != n || fmt.Sprintf("%x", hash.Sum(nil)) != sum || f.Sync() != nil || f.Close() != nil {
+		return false
+	}
+	return os.Link(f.Name(), filepath.Join(dir, name+".grype.json")) == nil
 }
 func main() {
-	dir,sock:=os.Args[1],os.Args[2]
-	l,err:=net.Listen("unix",sock); if err!=nil {os.Exit(1)}
-	defer l.Close(); if os.Chmod(sock,0600)!=nil {os.Exit(1)}
-	server:=&http.Server{ReadTimeout:60*time.Second,WriteTimeout:65*time.Second,IdleTimeout:5*time.Second,MaxHeaderBytes:8192,ErrorLog:log.New(io.Discard,"",0)}
-	server.Handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		name:=r.RequestURI[1:]; sum:=r.Header.Get("X-Report-Sha256"); n:=r.ContentLength
-		if r.Method!="PUT" || !target.MatchString(name) || name=="." || name==".." || !digest.MatchString(sum) || n<0 || n>64<<20 {w.WriteHeader(400);return}
-		if !save(dir,name,sum,n,r.Body) {w.WriteHeader(409);return}
-		w.Header().Set("X-Report-Sha256",sum);w.WriteHeader(201)
+	dir, sock := os.Args[1], os.Args[2]
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		os.Exit(1)
+	}
+	defer l.Close()
+	if os.Chmod(sock, 0600) != nil {
+		os.Exit(1)
+	}
+	server := &http.Server{ReadTimeout: 60 * time.Second, WriteTimeout: 65 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.RequestURI[1:]
+		sum := r.Header.Get("X-Report-Sha256")
+		n := r.ContentLength
+		if r.Method != "PUT" || !target.MatchString(name) || name == "." || name == ".." || !digest.MatchString(sum) || n < 0 || n > 64<<20 {
+			w.WriteHeader(400)
+			return
+		}
+		if !save(dir, name, sum, n, r.Body) {
+			w.WriteHeader(409)
+			return
+		}
+		w.Header().Set("X-Report-Sha256", sum)
+		w.WriteHeader(201)
 	})
-	go func(){for range time.Tick(time.Second){if _,err:=os.Lstat(sock);os.IsNotExist(err){server.Close();return}}}()
-	if err:=server.Serve(l);err!=http.ErrServerClosed {os.Exit(1)}
+	go func() {
+		for range time.Tick(time.Second) {
+			if _, err := os.Lstat(sock); os.IsNotExist(err) {
+				server.Close()
+				return
+			}
+		}
+	}()
+	if err := server.Serve(l); err != http.ErrServerClosed {
+		os.Exit(1)
+	}
 }
 GOSRC
 	# ipc is a fresh, short /tmp/rd-ipc.XXXXXXXX directory, never operator data.
@@ -171,7 +214,9 @@ if [[ ${1-} == --with-scan-evidence ]]; then
 	trap 'stop_private_child 130' INT
 	trap 'stop_private_child 143' TERM
 	ipc="$(mktemp -d /tmp/rd-ipc.XXXXXXXX)"
-	if command -v node >/dev/null; then
+	# Older Node binaries may exist for unrelated projects on the runner.
+	# Select the fast path only if its built-in HTTP/file APIs are supported.
+	if command -v node >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' </dev/null >/dev/null 2>&1; then
 		env -i PATH="${PATH}" "${BASH_SOURCE[0]}" --serve-scan-evidence "${private_run}" "${ipc}" </dev/null >/dev/null 2>&1 &
 	else
 		rush_delivery_build_receiver "${ipc}"

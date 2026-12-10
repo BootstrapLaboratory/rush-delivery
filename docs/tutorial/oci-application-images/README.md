@@ -64,7 +64,7 @@ curl --fail --location \
   --output "${RUSH_DELIVERY_LOCAL}" \
   https://github.com/BootstrapLaboratory/rush-delivery/releases/download/v0.10.1/rush-delivery-local
 printf '%s  %s\n' \
-  'b37bed17e58cd8afcbe84eecda2c1438e27d6a99f1bd32a486ed240ac3472b87' \
+  '4606a361d2d9271d5298a92ee8101bc2cda939295483db37fc7376c47a4767f0' \
   "${RUSH_DELIVERY_LOCAL}" | sha256sum --check --strict
 chmod 0755 "${RUSH_DELIVERY_LOCAL}"
 ```
