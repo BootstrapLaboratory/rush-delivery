@@ -35,11 +35,13 @@ JS
 cosign='ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849'
 export RD_TEST_COSIGN_PASSWORD="test-only-${RANDOM}-${RANDOM}"
 dagger --no-mod --silent -c "container | from ${cosign} | with-secret-variable COSIGN_PASSWORD \$(secret env://RD_TEST_COSIGN_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export ${tmp}/keys" >/dev/null
+private_key="$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.key")"
+public_key="$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.pub")"
 {
 	printf 'RD_OCI_GHCR_USERNAME=fixture-user\nRD_OCI_GHCR_TOKEN=fixture-token\n'
 	printf 'RD_OCI_COSIGN_PASSWORD=%s\n' "${RD_TEST_COSIGN_PASSWORD}"
-	printf 'RD_OCI_COSIGN_PRIVATE_KEY=%s\n' "$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.key")"
-	printf 'RD_OCI_COSIGN_PUBLIC_KEY=%s\n' "$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.pub")"
+	printf 'RD_OCI_COSIGN_PRIVATE_KEY=%s\n' "${private_key}"
+	printf 'RD_OCI_COSIGN_PUBLIC_KEY=%s\n' "${public_key}"
 } >"${tmp}/deploy.env"
 unset RD_TEST_COSIGN_PASSWORD
 for entry in package-deploy-targets build-and-package-deploy-targets workflow; do
@@ -51,19 +53,23 @@ for entry in package-deploy-targets build-and-package-deploy-targets workflow; d
 		args+=(--ci-plan-file="${fixture}/ci/oci-plan.json")
 	fi
 	status=0
+	# Socket expansion belongs to the wrapped child after the listener starts.
+	# shellcheck disable=SC2016
 	RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${entry}" "${root}/github-action/rush-delivery-local" --with-scan-evidence "${fixture}" \
 		bash -c 'exec dagger --progress=logs -m "$1" call "$2" "${@:3}" --scan-evidence-socket="${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"' \
 		bash "${module}" "${entry}" "${args[@]}" >"${tmp}/log" 2>&1 || status=$?
+	scans="$(grep -c 'SCAN_FIXTURE_EVALUATED' "${tmp}/log" || true)"
 	if ((status == 0)) || ! grep -Fq 'Private Grype evidence: retained' "${tmp}/log" ||
 		! grep -Fq 'critical=0 high=1 medium=0 low=0 negligible=0 unknown=1' "${tmp}/log" ||
 		grep -Eq 'fixture-sensitive-id|OCI publication boundary crossed' "${tmp}/log" ||
-		[[ $(grep -c 'SCAN_FIXTURE_EVALUATED' "${tmp}/log") != 1 ]]; then
+		[[ ${scans} != 1 ]]; then
 		printf 'Private rejection regression failed: %s\n' "${entry}" >&2
 		exit 1
 	fi
 	files=("${tmp}/${entry}"/rd-scan.*/control-plane-api.grype.json)
 	[[ ${#files[@]} == 1 && -f ${files[0]} ]]
 	cmp -s "${module}/src/fixture-report.json" "${files[0]}"
-	[[ $(stat -c '%a' "${files[0]}") == 600 ]]
+	mode="$(stat -c '%a' "${files[0]}")"
+	[[ ${mode} == 600 ]]
 	printf 'Verified one rejected scan, private byte identity and no publication: %s\n' "${entry}"
 done

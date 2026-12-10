@@ -119,7 +119,7 @@ test("documented launcher digest matches the executable bundled by the Action", 
 
   assert.equal(
     digest,
-    "98da887552bb4503b892e44d8fe65e4f63b16f7df0cefb76165e39eea3b21407",
+    "e58a1ea11e927e15df0415b488303735893c0cc6a3f3548631bf1c54c0666a3b",
   );
   assert.match(localCopyGuide, new RegExp(digest, "u"));
   assert.match(tutorial, new RegExp(digest, "u"));

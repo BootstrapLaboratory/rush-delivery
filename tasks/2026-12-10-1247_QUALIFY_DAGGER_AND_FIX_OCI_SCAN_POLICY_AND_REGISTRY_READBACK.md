@@ -14,6 +14,13 @@ socket probe preserved the submitted file's SHA-256; a registry readback
 of a single-platform public subject returned its exact manifest digest.
 These probes are not substitutes for the private registry or release gates.
 
+Candidate `fb215d529642e31da1015e40cd6543a104bd9141`: [non-root PR
+CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48562971294)
+and [all eight consumer smoke combinations](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48562958300)
+passed. The [first hosted cold qualification](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48562964825)
+failed its startup assertion before the one-image fixture. No one-image
+registry mutation was started in that run. It is not a successful live gate.
+
 Start from Rush Delivery `main`. Planning baseline is `0ecf0d1`; the
 released comparison is `v0.9.1` at
 `db35bb8eefef173aa052b1264b973bdb0794912d`. Target **Rush Delivery
@@ -65,19 +72,19 @@ package is a Dagger module and its package.json has no release version.
 
 ## Phase 1 — Establish the baseline and qualify module startup
 
-- [ ] Read the [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md),
+- [x] Read the [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md),
       [development guide](../docs/development.md), and the
       [v0.9 release record](completed/2026-08-03-1729_RUSH_DELIVERY_DEPLOYMENT_ENVIRONMENT_COMPATIBILITY.md).
       Record the starting SHA, peeled release tag, candidate versions and
       intended release number. Check for intervening releases before assigning
       versioned paths. Use a branch for implementation.
-- [ ] As of 2026-12-10, the upstream stable candidate is **v0.21.12**.
+- [x] As of 2026-12-10, the upstream stable candidate is **v0.21.12**.
       At implementation start check [Dagger's stable release](https://github.com/dagger/dagger/releases/latest),
       exclude prereleases, and record one exact candidate tag, source and
       matching CLI/engine identities. If the stable tag has advanced, review
       the intervening compatibility changes before selecting it. Use exact
       pins for builds, CI and documentation.
-- [ ] In separate disposable runners or dedicated fresh engines with distinct
+- [x] In separate disposable runners or dedicated fresh engines with distinct
       empty state volumes, run the _unchanged_ released module on v0.20.7
       and v0.21.11. Use a clean source checkout and an empty generated SDK.
       Capture `dagger version`, the engine version from the connection
@@ -85,7 +92,7 @@ package is a Dagger module and its package.json has no release version.
       redacted causal error. Label client and maintainer observations. If the
       historical resolver now produces another outcome, record it accurately
       and continue to the candidate. Keep shared engines and caches intact.
-- [ ] In a third isolated environment align [dagger.json](../dagger.json),
+- [x] In a third isolated environment align [dagger.json](../dagger.json),
       the local CLI, [devcontainer](../.devcontainer/Dockerfile), [Action
       CLI default](../action.yml), and exact CLI pins in the release-smoke
       and OCI acceptance workflows with the selected candidate. Inventory
@@ -110,21 +117,21 @@ Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
 [metadata parser](../src/stages/package-stage/parse-package-target.ts) and
 [target schema](../schemas/package-target.schema.json).
 
-- [ ] Distinguish the scanner's six recognized severities from the five rated
+- [x] Distinguish the scanner's six recognized severities from the five rated
       entries allowed in `artifact.scan.fail_on`. Normalize scanner strings
       with the existing trim/lowercase behavior. Recognize the literal
       `unknown`; treat other strings, missing/empty values, non-strings,
       malformed matches, invalid JSON and missing/blank IDs as invalid output.
       An explicit empty `matches` array is valid. Use runtime validation on
       parsed JSON; a TypeScript cast does not validate it.
-- [ ] Add optional OCI target metadata `artifact.scan.on_unknown: block | allow`.
+- [x] Add optional OCI target metadata `artifact.scan.on_unknown: block | allow`.
       Default to `block` when absent. Make parser and JSON Schema agree on
       allowed values and field location. Preserve required nonempty, unique
       five-value `fail_on`, existing `ignore_file`, and exact-set semantics.
       Thread the decision through planning and preparation. An old target
       with `fail_on: [high, critical]` must continue to block unrated results.
       Do not infer consent from omission in an existing list.
-- [ ] For fully valid reports count evaluated entries in `matches` per
+- [x] For fully valid reports count evaluated entries in `matches` per
       severity, including zero buckets, before applying policy. Count
       repeated IDs as multiple matches. Keep Grype's ignored/suppressed
       entries outside those totals. Block if any configured rated severity
@@ -132,14 +139,14 @@ Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
       Retain scanner-execution failure, malformed report and valid-policy
       rejection as distinct outcomes. Never present partial counts from a
       malformed report as a complete assessment.
-- [ ] Carry a **typed** summary through [preparation and batch errors](../src/stages/package-stage/oci-package-results.ts)
+- [x] Carry a **typed** summary through [preparation and batch errors](../src/stages/package-stage/oci-package-results.ts)
       to the actual operator-facing command. Use allowlisted reasons, a
       validated target identifier, effective policy and numeric counters.
       Report accepted Unknown counts too. Never concatenate untrusted scanner
       strings, IDs, exception bodies, package names, file paths inside the
       image, credentials or full JSON into shareable errors, logs or traces.
       A typed summary must survive the existing stage sanitization.
-- [ ] Keep the existing success manifest's rated `scan.policy` meaning.
+- [x] Keep the existing success manifest's rated `scan.policy` meaning.
       For an explicit `allow` decision, record the exception in an optional
       `evidence.scan.on_unknown: "allow"` field in the new contract. Emit
       the established shape for default/block. Teach the [manifest parser](../src/stages/package-stage/package-manifest.ts),
@@ -148,7 +155,7 @@ Start in [scan-policy.ts](../src/application-images/scan-policy.ts),
       keys. Read old successful bundles with the new release. An older strict
       reader can reject the opt-in shape; document producer/Deploy version
       pairing. Failed evidence never qualifies as a `result: "passed"` handoff.
-- [ ] Preserve the batch barrier. Await all started preparations. If any
+- [x] Preserve the batch barrier. Await all started preparations. If any
       target fails, publish and sign zero selected images and skip downstream
       release/Deploy. Keep planned/dry-run OCI paths credential-free where
       currently supported. Directory/archive-only targets retain their
@@ -278,7 +285,7 @@ A second call can execute a different scan against an updated database.
 
 ## Phase 5 — Documentation, schemas and upgrade path
 
-- [ ] **Before editing current public docs**, freeze v0.9.1 docs from its
+- [x] **Before editing current public docs**, freeze v0.9.1 docs from its
       tag. Add v0.9.1 to the snapshot generator's published versions and run
       `npm --prefix website-docusaurus run sync-versioned-docs` in an
       isolated checkout with all referenced tags. The generator recreates

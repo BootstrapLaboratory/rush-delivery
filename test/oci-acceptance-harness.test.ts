@@ -1716,8 +1716,9 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     assert.equal(damagedBlobs, 3);
 
     const wrongImageArchive = createOciImageArchive(
-      "different safe image payload\n",
-      "zstd",
+      "safe image payload\n",
+      "gzip",
+      "changed creation history; identical layer bytes",
     );
     writeFileSync(imageTarball, wrongImageArchive.archive);
     const rejectedWrongImage = spawnSync(

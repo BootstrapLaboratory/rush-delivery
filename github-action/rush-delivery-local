@@ -444,6 +444,7 @@ if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == wor
 		--dry-run=*) dry="${call_args[i]#*=}" ;;
 		--dry-run) dry="${call_args[i + 1]-true}" ;;
 		--scan-evidence-socket | --scan-evidence-socket=*) supplied_socket=true ;;
+		*) ;; # Other workflow arguments pass through untouched.
 		esac
 	done
 	if [[ ${provider} != off && ${dry} == false && ${supplied_socket} == false ]]; then

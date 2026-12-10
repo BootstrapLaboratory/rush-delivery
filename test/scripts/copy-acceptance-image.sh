@@ -6,5 +6,6 @@ ulimit -f 524288
 skopeo copy --all --preserve-digests --src-tls-verify=true \
 	--src-authfile /run/registry-auth.json "docker://$1" \
 	oci-archive:/scratch/image.tar
-test "$(wc -c </scratch/image.tar)" -le 268435456
+archive_size="$(wc -c </scratch/image.tar)"
+test "${archive_size}" -le 268435456
 cp /scratch/image.tar /tmp/published-image.tar
