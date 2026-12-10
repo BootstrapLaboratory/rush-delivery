@@ -28,9 +28,10 @@ const start=source.indexOf("async function scanImage(");
 const end=source.indexOf("function evidenceFailureStage(",start);
 if(start<0||end<=start) throw Error("scan fixture boundary changed");
 writeFileSync(path,source.slice(0,start)+
-  'async function scanImage(_repo: Directory,_file: File,_ignore?:string):Promise<File>{console.log("SCAN_FIXTURE_EVALUATED");return dag.currentModule().source().file("src/fixture-report.json");}\n'+source.slice(end));
+  'async function scanImage(repo: Directory,_file: File,_ignore?:string){console.log("SCAN_FIXTURE_EVALUATED");const mode=await repo.file("ci/fixture-mode").contents();return {file:mode==="missing"?undefined:repo.file("ci/fixture-report.json"),failed:mode==="partial"||mode==="missing"};}\n'+source.slice(end));
 const bytes='{"matches":[{"vulnerability":{"id":"fixture-sensitive-id","severity":"High"}},{"vulnerability":{"id":"fixture-unrated","severity":"Unknown"}}]}\n';
-writeFileSync(join(root,"src/fixture-report.json"),bytes);
+writeFileSync(join(root,"../consumer/ci/fixture-report.json"),bytes);
+writeFileSync(join(root,"../consumer/ci/fixture-mode"),"policy");
 JS
 cosign='ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849'
 export RD_TEST_COSIGN_PASSWORD="test-only-${RANDOM}-${RANDOM}"
@@ -68,8 +69,40 @@ for entry in package-deploy-targets build-and-package-deploy-targets workflow; d
 	fi
 	files=("${tmp}/${entry}"/rd-scan.*/control-plane-api.grype.json)
 	[[ ${#files[@]} == 1 && -f ${files[0]} ]]
-	cmp -s "${module}/src/fixture-report.json" "${files[0]}"
+	cmp -s "${fixture}/ci/fixture-report.json" "${files[0]}"
 	mode="$(stat -c '%a' "${files[0]}")"
 	[[ ${mode} == 600 ]]
 	printf 'Verified one rejected scan, private byte identity and no publication: %s\n' "${entry}"
+done
+
+for scenario in partial missing malformed sink-failure; do
+	printf '%s' "${scenario}" >"${fixture}/ci/fixture-mode"
+	printf '%s' '{"fixture-sensitive-id":' >"${fixture}/ci/fixture-report.json"
+	mkdir "${tmp}/${scenario}"
+	args=(--repo="${fixture}" --ci-plan-file="${fixture}/ci/oci-plan.json" --dry-run=false --git-sha="${sha}" --application-image-provider=ghcr --deploy-env-file="${tmp}/deploy.env")
+	status=0
+	# The child needs the socket path created by the launcher.
+	# shellcheck disable=SC2016
+	RUSH_DELIVERY_EVIDENCE_ROOT="${tmp}/${scenario}" "${root}/github-action/rush-delivery-local" --with-scan-evidence "${fixture}" \
+		bash -c 'if [[ $1 == sink-failure ]]; then mkdir -- "${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET%/*}/control-plane-api.grype.json"; fi; exec dagger --progress=logs -m "$2" call package-deploy-targets "${@:3}" --scan-evidence-socket="${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"' \
+		bash "${scenario}" "${module}" "${args[@]}" >"${tmp}/log" 2>&1 || status=$?
+	reason='Grype scanner output validation'
+	retention=retained
+	case "${scenario}" in
+	partial) reason='Grype scan execution' ;;
+	missing)
+		reason='Grype scan execution'
+		retention=no-report
+		;;
+	sink-failure) retention='retention-failed' ;;
+	*) ;;
+	esac
+	((status != 0))
+	grep -Fq "failed during ${reason}." "${tmp}/log"
+	grep -Fq "Private Grype evidence: ${retention}" "${tmp}/log"
+	if grep -Eq 'fixture-sensitive-id|critical=[0-9]|OCI publication boundary crossed' "${tmp}/log"; then exit 1; fi
+	if [[ ${retention} == retained ]]; then
+		files=("${tmp}/${scenario}"/rd-scan.*/control-plane-api.grype.json)
+		cmp -s "${fixture}/ci/fixture-report.json" "${files[0]}"
+	fi
 done

@@ -44,9 +44,14 @@ privately: `sha256sum -- "$dir/control-plane-api.grype.json"` hashes exactly
 the scanner's bytes. Compare only the safe counts and failure stage with
 colleagues. `retained` means the receiver verified the SHA-256 and atomically
 saved an owner-readable file. `no-report` means the scanner did not return a
-file. `no-private-destination` means a bare call had nowhere to save it;
+file. If a failed scanner left a partial report, it can still be retained,
+but it is never counted or used to pass the gate. `no-private-destination`
+means a bare call had nowhere to save the available report;
 `retention-failed` means a write or receipt failed. Neither overrides the
 original policy decision. Rerunning Package generates new evidence.
+
+The private receiver limits a report to 64 MiB. A larger file produces
+`retention-failed`; the original failed scan still blocks the release.
 
 Set `RUSH_DELIVERY_EVIDENCE_ROOT` locally or the Action's
 `scan-evidence-root` input to an existing protected parent outside checkout,

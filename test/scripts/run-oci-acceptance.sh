@@ -446,6 +446,27 @@ process.stdout.write(manifest.artifacts["control-plane-api"].reference);
 ' "${output_directory}/.dagger/runtime/package-manifest.json"
 )"
 
+if [[ ${github_project_mode} == true ]]; then
+	# This bounded, read-only check distinguishes an authenticated private
+	# registry test from a successful read of a public package with credentials.
+	verify_private_package() {
+		local visibility
+		visibility="$(GH_TOKEN="${cleanup_github_token}" GH_HOST=github.com timeout 30s \
+			gh api --hostname github.com -H 'X-GitHub-Api-Version: 2022-11-28' \
+			"/orgs/bootstraplaboratory/packages/container/${repository_prefix#bootstraplaboratory/}%2Fcontrol-plane-api" \
+			--jq '.visibility' 2>/dev/null)" || return 1
+		[[ ${visibility} == private ]]
+	}
+	set +e
+	oci_acceptance_retry_read "${read_attempts}" "${read_delay_seconds}" verify_private_package
+	visibility_status=$?
+	set -e
+	if ((visibility_status != 0)); then
+		printf 'OCI acceptance: private GHCR package visibility could not be verified\n' >&2
+		exit 1
+	fi
+fi
+
 cosign_verification_log="${OCI_ACCEPTANCE_TEMP}/cosign-verification.log"
 verify_published_evidence() {
 	oci_acceptance_run_with_timeout \

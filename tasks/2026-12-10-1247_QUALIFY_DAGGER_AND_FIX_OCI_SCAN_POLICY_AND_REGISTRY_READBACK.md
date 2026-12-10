@@ -21,6 +21,14 @@ passed. The [first hosted cold qualification](https://github.com/BootstrapLabora
 failed its startup assertion before the one-image fixture. No one-image
 registry mutation was started in that run. It is not a successful live gate.
 
+On `8de461d`, a clean non-root run and the generated-SDK clean self-check
+each passed all 449 tests. [Consumer smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48563853159)
+passed 8/8. The [hosted acceptance run](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48563845768)
+passed its cold handshake/ping, authenticated one-image publish/sign/readback/
+Deploy fixture, namespace recovery and security-engine step. Final release
+verification must be repeated after the partial-report and private-visibility
+checks and on the merge SHA.
+
 Start from Rush Delivery `main`. Planning baseline is `0ecf0d1`; the
 released comparison is `v0.9.1` at
 `db35bb8eefef173aa052b1264b973bdb0794912d`. Target **Rush Delivery

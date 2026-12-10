@@ -1,5 +1,6 @@
 import {
   dag,
+  ReturnType as DaggerReturnType,
   type Container,
   type Directory,
   type File,
@@ -199,7 +200,7 @@ async function scanImage(
   repo: Directory,
   imageTarball: File,
   ignoreFile?: string,
-): Promise<File> {
+): Promise<{ file?: File; failed: boolean }> {
   const outputPath = "/output/scan.json";
   const args = [
     "/grype",
@@ -227,9 +228,15 @@ async function scanImage(
     args.push("--config", "/config/grype.yaml");
   }
 
-  container = container.withExec(args);
-  await container.sync();
-  return container.file(outputPath);
+  // A nonzero scanner can leave a partial report. Retain its exact bytes,
+  // but never parse it as a complete assessment or allow publication.
+  container = container.withExec(args, { expect: DaggerReturnType.Any });
+  const failed = (await container.exitCode()) !== 0;
+  const file = await container
+    .file(outputPath)
+    .sync()
+    .catch(() => undefined);
+  return { file, failed: failed || file === undefined };
 }
 
 function evidenceFailureStage(index: number, error: unknown): string {
@@ -373,14 +380,19 @@ export async function prepareApplicationImage(
   );
 
   const [sbomResult, scanResult] = evidence;
+  const scanFile =
+    scanResult.status === "fulfilled" ? scanResult.value.file : undefined;
+  const scanFailed =
+    scanResult.status === "fulfilled" && scanResult.value.failed;
+  if (scanFailed) failedStages.push("Grype scan execution");
   let assessment: ScanAssessment | undefined;
-  if (scanResult.status === "fulfilled") {
+  if (scanFile && !scanFailed) {
     try {
       const source = dag
         .currentModule()
         .source()
         .directory("src/application-images");
-      const summary = await scanHelper(scanResult.value, "assess-scan-file.mjs")
+      const summary = await scanHelper(scanFile, "assess-scan-file.mjs")
         .withMountedFile("/scan-policy.ts", source.file("scan-policy.ts"))
         .withExec([
           "node",
@@ -398,12 +410,12 @@ export async function prepareApplicationImage(
   }
   if (failedStages.length > 0) {
     let retention: ScanRetention = "no-report";
-    if (scanResult.status === "fulfilled") {
+    if (scanFile) {
       retention = "no-private-destination";
       if (options.scanEvidenceSocket) {
         try {
           await withFreshExecutionCache(
-            scanHelper(scanResult.value, "submit-scan-evidence.mjs"),
+            scanHelper(scanFile, "submit-scan-evidence.mjs"),
             "retain-scan",
           )
             .withUnixSocket("/sink.sock", options.scanEvidenceSocket)
@@ -427,7 +439,7 @@ export async function prepareApplicationImage(
       `[package] ${target} Grype: ${formatScanAssessment(assessment)}`,
     );
 
-  if (sbomResult.status !== "fulfilled" || scanResult.status !== "fulfilled") {
+  if (sbomResult.status !== "fulfilled" || !scanFile) {
     throw new OciPackageOperationError("evidence preparation");
   }
 
@@ -439,7 +451,7 @@ export async function prepareApplicationImage(
     platform: plan.platform,
     preparedSubject,
     sbom: sbomResult.value,
-    scan: scanResult.value,
+    scan: scanFile,
     scanPolicy: plan.scan.fail_on,
     onUnknown: plan.scan.on_unknown,
     sourceRepositoryUrl,
