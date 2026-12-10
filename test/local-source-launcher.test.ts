@@ -228,7 +228,7 @@ test("legacy launcher preserves the top-level call path without reading ignores"
     [
       "--source-import-policy=legacy",
       `--repo=${repository}`,
-      "--module=github.com/example/rush-delivery@v0.10.0",
+      "--module=github.com/example/rush-delivery@v0.10.1",
       "--",
       "validate",
       "--event-name=pull_request",
@@ -243,7 +243,7 @@ test("legacy launcher preserves the top-level call path without reading ignores"
   assert.deepEqual(readFileSync(capturePath, "utf8").trim().split("\n"), [
     "call",
     "-m",
-    "github.com/example/rush-delivery@v0.10.0",
+    "github.com/example/rush-delivery@v0.10.1",
     "validate",
     "--event-name=pull_request",
     "--source-mode=local_copy",

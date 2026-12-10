@@ -34,6 +34,12 @@ oci_acceptance_retry_read() {
 	for ((attempt = 1; attempt <= attempts; attempt += 1)); do
 		if "$@"; then
 			return 0
+		else
+			case $? in
+			65) return 65 ;; # Known permanent integrity/size rejection.
+			66) return 66 ;; # Unclassified read error; do not assume a retry is safe/useful.
+			*) ;;            # Other callbacks use nonzero to indicate a retryable read.
+			esac
 		fi
 
 		if ((attempt < attempts)) && [[ ${delay_seconds} != 0 ]]; then
@@ -404,4 +410,18 @@ oci_acceptance_run_cleanup_hook() {
 		OCI_ACCEPTANCE_CLEANUP_TOKEN="${token}" \
 		GITHUB_TOKEN="${github_token}" \
 		"${hook}" >/dev/null 2>&1
+}
+oci_acceptance_shell_literal() {
+	local escaped="${1//\'/\'\\\'\'}"
+	printf "'%s'" "${escaped}"
+}
+
+oci_acceptance_verify_before_deploy() {
+	local log="${OCI_ACCEPTANCE_TEMP}/predeploy-verifier.log" status=0
+	oci_acceptance_run_with_timeout "${local_verification_timeout_seconds}" "${log}" \
+		node "${OCI_ACCEPTANCE_DIR}/verify-oci-acceptance.mjs" "$@" || status=$?
+	assert_protected_capture "${log}" "${protected_values_file}" "${docker_config}" || return 1
+	if ((status == 124 || status == 137)); then diagnostic_failure_class=operation-timeout; fi
+	if ((status)); then printf 'OCI acceptance: pre-Deploy verification failed (%s)\n' "${diagnostic_failure_class}" >&2; fi
+	return "${status}"
 }

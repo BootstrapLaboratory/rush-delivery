@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import {
   getOwnPackageManifestArtifact,
   type PackageManifest,
@@ -53,7 +51,7 @@ export function assertPackageManifestDeployPreflight(
 export async function assertPackageManifestEvidenceIntegrity(
   selectedTargets: string[],
   packageManifest: PackageManifest,
-  readEvidence: (path: string) => Promise<string>,
+  hashEvidence: (path: string) => Promise<string>,
 ): Promise<void> {
   const validatedManifest = validatePackageManifest(packageManifest);
 
@@ -69,17 +67,15 @@ export async function assertPackageManifestEvidenceIntegrity(
       sbom: artifact.evidence.sbom,
       scan: artifact.evidence.scan,
     })) {
-      let contents: string;
+      let digest: string;
 
       try {
-        contents = await readEvidence(evidence.path);
+        digest = await hashEvidence(evidence.path);
       } catch {
         throw new Error(
-          `OCI artifact ${kind} evidence file for target "${target}" is missing or unreadable at "${evidence.path}".`,
+          `Cannot hash OCI artifact ${kind} evidence for target "${target}" at "${evidence.path}"; verify file availability and the evidence helper.`,
         );
       }
-
-      const digest = `sha256:${createHash("sha256").update(contents).digest("hex")}`;
 
       if (digest !== evidence.digest) {
         throw new Error(

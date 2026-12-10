@@ -109,7 +109,7 @@ The complete package target is
 [`control-plane-api.yaml`](../../../examples/oci-application-image-rush-repo/.dagger/package/targets/control-plane-api.yaml):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.1/package-target.schema.json
 name: control-plane-api
 artifact:
   kind: oci_image
@@ -160,7 +160,7 @@ Leave `on_unknown` absent (or set `on_unknown: block`) for this exercise.
 One unrated match alone must stop Package. If the security owner authorizes
 unrated results, set `on_unknown: allow` next to `fail_on`. One Unknown
 then passes; adding one High still blocks the entire batch. The [evidence
-walkthrough](../../upgrade-v0.10.0.md) shows how to retrieve the original JSON.
+walkthrough](../../upgrade-v0.10.1.md) shows how to retrieve the original JSON.
 
 Rush Delivery pins the Grype executable image, but Grype's vulnerability
 database/cache changes over time. A previously clean image can therefore fail a
@@ -175,7 +175,7 @@ one contained Dockerfile, one image suffix, one platform, trusted source labels,
 and the documented scan policy. Do not infer support for metadata-driven build
 arguments, secrets, SSH forwarding, extra contexts, multi-platform indexes, or
 custom Dockerfile frontends. See the
-[package-target schema](../../../schemas/v0.10.0/package-target.schema.json) and
+[package-target schema](../../../schemas/v0.10.1/package-target.schema.json) and
 [OCI application-image contract](../../oci-application-images.md) for the
 bounded surface.
 

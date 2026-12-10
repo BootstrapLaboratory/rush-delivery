@@ -3,12 +3,74 @@ import * as assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { request } from "node:http";
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
+test("standalone wrapper separates long durable paths, cleans IPC, preserves exit status and handles signals", async () => {
+  const outer = await mkdtemp(path.join(tmpdir(), "rd-wrap-"));
+  const store = path.join(outer, "protected reports " + "long".repeat(26));
+  const repo = path.join(outer, "checkout");
+  await Promise.all([mkdir(store, { mode: 0o700 }), mkdir(repo)]);
+  const launcher = fileURLToPath(
+    new URL("../github-action/rush-delivery-local", import.meta.url),
+  );
+  const run = (cmd: string, id: string) =>
+    spawn(
+      launcher,
+      [
+        "--with-scan-evidence",
+        repo,
+        "bash",
+        "-c",
+        'test -S "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" || exit 78; printf "%s\\n" "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" >"$1"; ' +
+          cmd,
+        "bash",
+        path.join(outer, id),
+      ],
+      {
+        env: { PATH: process.env.PATH, RUSH_DELIVERY_EVIDENCE_ROOT: store },
+        stdio: "ignore",
+      },
+    );
+  try {
+    const done = run("exit 23", "one"),
+      concurrent = run("exit 0", "two");
+    const [a, b] = await Promise.all([
+      once(done, "exit"),
+      once(concurrent, "exit"),
+    ]);
+    assert.equal(a[0], 23);
+    assert.equal(b[0], 0);
+    const signals = run("exec sleep 30", "three"),
+      exited = once(signals, "exit");
+    for (
+      let i = 0;
+      i < 200 &&
+      !(await stat(path.join(outer, "three")).catch(() => undefined));
+      i++
+    )
+      await delay(20);
+    signals.kill("SIGTERM");
+    assert.equal((await exited)[0], 143);
+    const paths = await Promise.all(
+      ["one", "two", "three"].map(async (id) =>
+        (await readFile(path.join(outer, id), "utf8")).trim(),
+      ),
+    );
+    assert.equal(new Set(paths).size, 3);
+    for (const socket of paths) {
+      assert.ok(!socket.startsWith(store));
+      await assert.rejects(stat(path.dirname(socket)), { code: "ENOENT" });
+    }
+    assert.deepEqual(await readdir(store), []);
+  } finally {
+    await rm(outer, { recursive: true });
+  }
+});
 
 test("the private sink handles concurrent targets, verifies bytes, and never overwrites", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "rd-ev-"));

@@ -23,7 +23,7 @@ async function readJson(relativePath: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(repoRoot, relativePath), "utf8"));
 }
 
-test("v0.10.0 compatibility fragments satisfy current and immutable schemas", async () => {
+test("v0.10.1 compatibility fragments satisfy current and immutable schemas", async () => {
   const ajv = new Ajv2020({ allErrors: true });
   for (const [exampleName, schemaName] of [
     [
@@ -37,7 +37,7 @@ test("v0.10.0 compatibility fragments satisfy current and immutable schemas", as
     );
     for (const schemaPath of [
       `schemas/${schemaName}`,
-      `schemas/v0.10.0/${schemaName}`,
+      `schemas/v0.10.1/${schemaName}`,
     ]) {
       const validate = ajv.compile((await readJson(schemaPath)) as AnySchema);
       assert.equal(
@@ -119,7 +119,7 @@ test("documented launcher digest matches the executable bundled by the Action", 
 
   assert.equal(
     digest,
-    "e58a1ea11e927e15df0415b488303735893c0cc6a3f3548631bf1c54c0666a3b",
+    "4606a361d2d9271d5298a92ee8101bc2cda939295483db37fc7376c47a4767f0",
   );
   assert.match(localCopyGuide, new RegExp(digest, "u"));
   assert.match(tutorial, new RegExp(digest, "u"));

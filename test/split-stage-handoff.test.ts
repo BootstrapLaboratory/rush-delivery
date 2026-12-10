@@ -349,8 +349,7 @@ test("trusted split-stage bundle preserves identity, modes, symlinks, and digest
     await assertPackageManifestEvidenceIntegrity(
       ["control-plane"],
       manifest,
-      (evidencePath) =>
-        readFile(path.join(restoredDirectory, evidencePath), "utf8"),
+      (evidencePath) => sha256File(path.join(restoredDirectory, evidencePath)),
     );
 
     const artifact = manifest.artifacts["control-plane"];

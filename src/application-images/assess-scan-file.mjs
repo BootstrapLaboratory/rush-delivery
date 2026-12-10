@@ -1,17 +1,19 @@
 import { readFile } from "node:fs/promises";
 import { assessGrypeReport } from "./scan-policy.ts";
 
-// Keep raw bytes inside the evidence boundary, including on JSON errors.
+// File/engine failures are not malformed Grype reports. Parse errors return
+// a fixed protocol result; launch/read/module failures produce no assessment.
+const bytes = await readFile("/report");
 try {
   const report = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(await readFile("/report")),
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );
   const assessment = assessGrypeReport(
     report,
     process.argv[2].split(","),
     process.argv[3],
   );
-  process.stdout.write(JSON.stringify(assessment));
+  process.stdout.write(JSON.stringify({ kind: "assessed", assessment }));
 } catch {
-  process.exitCode = 1;
+  process.stdout.write('{"kind":"invalid"}');
 }

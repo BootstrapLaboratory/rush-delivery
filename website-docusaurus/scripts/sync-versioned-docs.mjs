@@ -14,6 +14,7 @@ const githubBlobBase =
   "https://github.com/BootstrapLaboratory/rush-delivery/blob";
 
 const publishedVersions = [
+  "v0.10.0",
   "v0.9.1",
   "v0.9.0",
   "v0.8.1",

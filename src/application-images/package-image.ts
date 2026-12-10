@@ -44,9 +44,7 @@ import { isolateApplicationImagePreparationCoordinates } from "./preparation-bou
 import type { ResolvedApplicationImageProvider } from "./resolve-provider.ts";
 import { type ScanAssessment, formatScanAssessment } from "./scan-policy.ts";
 
-// Multi-platform digest for the node:24-bookworm-slim evidence helper.
-const EVIDENCE_HELPER =
-  "node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8";
+import { EVIDENCE_HELPER, sha256File } from "./evidence-hash.ts";
 
 function scanHelper(file: File, entrypoint: string): Container {
   const source = dag
@@ -118,19 +116,6 @@ type SpdxReport = {
   spdxVersion?: string;
 };
 
-async function sha256File(file: File): Promise<string> {
-  // File.digest is a Dagger object identity, not sha256sum of the raw bytes.
-  const output = await dag
-    .container()
-    .from(EVIDENCE_HELPER)
-    .withMountedFile("/document", file)
-    .withExec(["sha256sum", "/document"])
-    .stdout();
-  const digest = /^([0-9a-f]{64})  \/document\n$/u.exec(output)?.[1];
-  if (!digest) throw new Error("Cannot verify package evidence digest.");
-  return "sha256:" + digest;
-}
-
 function buildImageContainer(
   repo: Directory,
   plan: OciImagePackagePlan,
@@ -200,7 +185,7 @@ async function scanImage(
   repo: Directory,
   imageTarball: File,
   ignoreFile?: string,
-): Promise<{ file?: File; failed: boolean }> {
+): Promise<{ file?: File; exitCode: number }> {
   const outputPath = "/output/scan.json";
   const args = [
     "/grype",
@@ -228,15 +213,15 @@ async function scanImage(
     args.push("--config", "/config/grype.yaml");
   }
 
-  // A nonzero scanner can leave a partial report. Retain its exact bytes,
-  // but never parse it as a complete assessment or allow publication.
+  // A nonzero scanner can leave a partial report. Preserve its bytes and
+  // status separately; even a valid threshold report cannot authorize publish.
   container = container.withExec(args, { expect: DaggerReturnType.Any });
-  const failed = (await container.exitCode()) !== 0;
+  const exitCode = await container.exitCode();
   const file = await container
     .file(outputPath)
     .sync()
     .catch(() => undefined);
-  return { file, failed: failed || file === undefined };
+  return { file, exitCode };
 }
 
 function evidenceFailureStage(index: number, error: unknown): string {
@@ -259,7 +244,7 @@ function formatProvenance(
     {
       buildDefinition: {
         buildType:
-          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.0",
+          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.1",
         externalParameters: {
           context: prepared.context,
           dockerfile: prepared.dockerfile,
@@ -280,7 +265,7 @@ function formatProvenance(
       },
       runDetails: {
         builder: {
-          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.0",
+          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.1",
         },
         metadata: {
           invocationId: `${prepared.target}:${prepared.gitSha}:${imageDigest}`,
@@ -382,11 +367,16 @@ export async function prepareApplicationImage(
   const [sbomResult, scanResult] = evidence;
   const scanFile =
     scanResult.status === "fulfilled" ? scanResult.value.file : undefined;
-  const scanFailed =
-    scanResult.status === "fulfilled" && scanResult.value.failed;
-  if (scanFailed) failedStages.push("Grype scan execution");
+  const scanExit =
+    scanResult.status === "fulfilled" ? scanResult.value.exitCode : undefined;
+  // Grype 0.116.1 writes its document before reporting its severity threshold.
+  // Exit 2 still blocks the entire batch, independently of Rush policy.
+  const threshold = scanExit === 2;
+  if (threshold) failedStages.push("Grype scanner severity threshold");
+  else if (scanExit !== undefined && (scanExit !== 0 || !scanFile))
+    failedStages.push("Grype scan execution");
   let assessment: ScanAssessment | undefined;
-  if (scanFile && !scanFailed) {
+  if (scanFile && (scanExit === 0 || threshold)) {
     try {
       const source = dag
         .currentModule()
@@ -402,10 +392,18 @@ export async function prepareApplicationImage(
           plan.scan.on_unknown ?? "block",
         ])
         .stdout();
-      assessment = JSON.parse(summary) as ScanAssessment;
-      if (assessment.blocked) failedStages.push("Grype vulnerability policy");
+      const parsed = JSON.parse(summary);
+      if (parsed.kind === "invalid")
+        failedStages.push("Grype scanner output validation");
+      else if (
+        parsed.kind === "assessed" &&
+        typeof parsed.assessment?.blocked === "boolean"
+      ) {
+        assessment = parsed.assessment as ScanAssessment;
+        if (assessment.blocked) failedStages.push("Grype vulnerability policy");
+      } else throw new Error("Unrecognized framework response.");
     } catch {
-      failedStages.push("Grype scanner output validation");
+      failedStages.push("Grype assessment helper execution");
     }
   }
   if (failedStages.length > 0) {

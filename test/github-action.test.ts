@@ -241,7 +241,10 @@ test("prepare workflow writes deploy env, runtime files, and Dagger args", async
   assert.match(outputs.args, /--application-image-provider=release/);
   assert.ok(outputs.args.includes("--scan-evidence-socket="));
   assert.equal((await stat(outputs["scan-evidence-dir"])).mode & 0o777, 0o700);
-  await rm(path.join(outputs["scan-evidence-dir"], "sink.sock"));
+  const ipc = outputs["scan-evidence-ipc"];
+  assert.notEqual(ipc, outputs["scan-evidence-dir"]);
+  await rm(path.join(ipc, "sink.sock"));
+  await rm(ipc, { recursive: true });
   assert.match(outputs.args, /--workflow-env-file=/);
   assert.match(outputs.args, /--source-mode=git/);
   assert.match(

@@ -7,7 +7,7 @@ on:
       target_ref:
         description: Released tag or immutable ref to verify.
         required: true
-        default: v0.10.0
+        default: v0.10.1
         type: string
       expected_commit:
         description: Expected full peeled commit SHA for target_ref.
@@ -28,6 +28,81 @@ env:
   RELEASE_SMOKE_VERIFY_ASSET: ${{ inputs.verify_release_asset }}
 
 jobs:
+  private-recovery:
+    name: ${{ inputs.target_ref }} / live private recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_SMOKE_REF }}
+          path: release-source
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: v0.21.12
+      - id: fixture
+        working-directory: release-source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${RELEASE_SMOKE_EXPECTED_SHA}"
+          bash test/scripts/run-scan-rejection-engine.sh --prepare-action
+      - name: Prove installed launcher without host Node
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIXTURE: ${{ steps.fixture.outputs.fixture }}
+          MODULE: ${{ steps.fixture.outputs.module }}
+          REVISION: ${{ steps.fixture.outputs.sha }}
+          DEPLOY_ENV: ${{ steps.fixture.outputs.protected }}
+        run: |
+          set -euo pipefail
+          bin_dir="$(mktemp -d)"
+          asset="${bin_dir}/rush-delivery-local"
+          if [[ ${RELEASE_SMOKE_VERIFY_ASSET} == true ]]; then
+            gh release download "${RELEASE_SMOKE_REF}" --repo "${GITHUB_REPOSITORY}" --pattern rush-delivery-local --output "${asset}"
+          else
+            cp release-source/github-action/rush-delivery-local "${asset}"
+          fi
+          unset GH_TOKEN
+          cmp "${asset}" release-source/github-action/rush-delivery-local
+          chmod 0755 "${asset}"
+          # docker is the installed Dagger CLI's local engine driver on this runner.
+          for tool in bash env uname cat mktemp sleep chmod rm rmdir dagger docker; do ln -s "$(command -v "${tool}")" "${bin_dir}/${tool}"; done
+          store="$(mktemp -d)/retained evidence in a long private directory independent of the disposable unix socket pathname"
+          mkdir -m 700 -- "${store}"
+          printf 'TEST_ACTION_STORE=%s\n' "${store}" >>"${GITHUB_ENV}"
+          status=0
+          PATH="${bin_dir}" DAGGER_PROGRESS=logs RUSH_DELIVERY_EVIDENCE_ROOT="${store}" "${asset}" --repo="${FIXTURE}" --module="${MODULE}" -- workflow \
+            --git-sha="${REVISION}" --dry-run=false --application-image-provider=ghcr --deploy-env-file="${DEPLOY_ENV}" \
+            --event-name=workflow_dispatch --force-targets-json='["control-plane-api"]' >"${RUNNER_TEMP}/rd-install.log" 2>&1 || status=$?
+          ((status != 0))
+          grep -Fq 'Private Grype evidence: retained' "${RUNNER_TEMP}/rd-install.log"
+          cmp "${FIXTURE}/ci/fixture-report.json" "${store}"/rd-scan.*/control-plane-api.grype.json
+      - id: rejection
+        name: Exercise actual composite Action on a rejected scan
+        continue-on-error: true
+        uses: ./release-source/test/fixtures/rejected-action
+        with:
+          module: ${{ steps.fixture.outputs.module }}
+          fixture: ${{ steps.fixture.outputs.fixture }}
+          revision: ${{ steps.fixture.outputs.sha }}
+          protected: ${{ steps.fixture.outputs.protected }}
+      - name: Verify the trusted failure consumer sees the original private bytes
+        if: ${{ always() && steps.fixture.outcome == 'success' }}
+        env:
+          OUTCOME: ${{ steps.rejection.outcome }}
+          RECOVERED: ${{ steps.rejection.outputs.recovered }}
+        run: |
+          set -euo pipefail
+          test "${OUTCOME}" = failure
+          test "${RECOVERED}" = true
+      - name: Remove disposable fixture keys and inputs
+        if: ${{ always() && steps.fixture.outputs.root != '' }}
+        env:
+          FIXTURE_ROOT: ${{ steps.fixture.outputs.root }}
+        run: |
+          [[ ${FIXTURE_ROOT} =~ ^/tmp/rd-grype-test\.[A-Za-z0-9]{8}$ && -O ${FIXTURE_ROOT} && ! -L ${FIXTURE_ROOT} ]]
+          find "${FIXTURE_ROOT}" -depth -delete
+
   released-consumer-smoke:
     name: ${{ inputs.target_ref }} / ${{ matrix.surface }} / ${{ matrix.scenario }}
     runs-on: ubuntu-latest
