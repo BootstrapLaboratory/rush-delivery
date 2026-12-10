@@ -16,10 +16,7 @@ mkdir -- "${module}"
 # Use the working tree, not HEAD: this check must exercise uncommitted fixes.
 # Only copy module inputs. Never transfer an entire developer checkout, its
 # credentials, ignored dependencies, or untracked contents into the engine.
-{
-	git -C "${root}" ls-files -z -- dagger.json package.json tsconfig.json yarn.lock src
-	git -C "${root}" ls-files -z --others --exclude-standard -- src/workflow/package-selection.ts
-} |
+git -C "${root}" ls-files -z -- dagger.json package.json tsconfig.json yarn.lock src |
 	tar -C "${root}" --null -T - -cf - | tar -C "${module}" -xf -
 
 build_consumer() {
@@ -102,13 +99,65 @@ check_changed_selection() {
 	printf '%s\n' 'Changed OCI selection failed closed before Build.'
 }
 
+check_action_isolation() {
+	local fixture="${scratch}/filesystem" nested="${scratch}/filesystem/fixture-runner"
+	local manifest="${scratch}/action-prepare.out" attached="${scratch}/action-attach.out"
+	local sha probe workflow_file decision unexpected
+	sha="$(git -C "${fixture}" rev-parse HEAD)"
+	mkdir -- "${nested}"
+	touch -- "${nested}/public-marker"
+	env -i PATH="${PATH}" RUNNER_TEMP="${nested}" TMPDIR="${scratch}" \
+		GITHUB_ACTION_PATH="${root}" GITHUB_WORKSPACE="${fixture}" GITHUB_SHA="${sha}" GITHUB_OUTPUT="${manifest}" \
+		INPUT_MODULE="${module}" INPUT_SOURCE_MODE=local_copy INPUT_REPO="${fixture}" INPUT_DOCKER_SOCKET='' \
+		INPUT_INCLUDE_GITHUB_ENV=false INPUT_WORKFLOW_ENV='QA_MARKER=synthetic-only' INPUT_DRY_RUN=false \
+		INPUT_APPLICATION_IMAGE_PROVIDER=ghcr INPUT_SCAN_EVIDENCE_ROOT="${nested}" "${root}/github-action/prepare-workflow.sh"
+	# Read only the single-line script paths emitted by this fixture.
+	probe="$(awk '/^probe-args<</ {getline; print; exit}' "${manifest}")"
+	workflow_file="$(awk '/^args<</ {getline; print; exit}' "${manifest}")"
+	[[ ${probe} == "${scratch}"/rd-inputs.*/dagger-selection && ${workflow_file} == "${probe%/*}/dagger-shell" ]]
+	decision="$(dagger --silent -m "${module}" shell "${probe}")"
+	[[ ${decision} == false ]]
+	env -i PATH="${PATH}" RD_NEEDS_EVIDENCE="${decision}" GITHUB_OUTPUT="${attached}" INPUT_SCAN_EVIDENCE_ROOT="${nested}" \
+		"${root}/github-action/prepare-workflow.sh" --attach-scan-evidence
+	[[ ! -s ${attached} ]]
+	dagger --silent -m "${module}" shell "${workflow_file}" >"${scratch}/action-deploy.json"
+	node "${script_dir}/verify-oci-v081-acceptance-matrix.mjs" filesystem-deploy "${scratch}/action-deploy.json" false
+	unexpected="$(find "${nested}" -mindepth 1 ! -name public-marker -print -quit)"
+	[[ -z ${unexpected} ]]
+	printf '%s\n' 'Action preparation and live filesystem Deploy kept private inputs outside local source.'
+}
+
+check_invalid_contract() {
+	local fixture="${scratch}/mixed" entry sha log
+	sha="$(git -C "${fixture}" rev-parse HEAD)"
+	# Only the disposable project changes. A selected target now has a missing
+	# deploy script. The named toolchain has no credentials in this fixture.
+	mv -- "${fixture}/matrix/deploy-filesystem.sh" "${scratch}/held-fixture-script"
+	for entry in workflow-needs-scan-evidence workflow; do
+		log="${scratch}/invalid-${entry}.log"
+		if dagger --progress=logs -m "${module}" call "${entry}" --repo="${fixture}" --git-sha="${sha}" \
+			--event-name=push --application-image-provider=ghcr --toolchain-image-provider=github --dry-run=false >"${log}" 2>&1; then
+			printf 'Invalid contract accepted: %s\n' "${entry}" >&2
+			return 1
+		fi
+		grep -Fq 'deploy_script "matrix/deploy-filesystem.sh" must exist' "${log}"
+		if grep -Eq 'Detect release targets|\[toolchain-images\]|OCI publication boundary crossed' "${log}"; then
+			printf 'Planning proceeded with invalid metadata: %s\n' "${entry}" >&2
+			return 1
+		fi
+	done
+	printf '%s\n' 'Probe and workflow rejected the same missing deploy script before Detect.'
+}
+
 unset RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET RUSH_DELIVERY_SCAN_EVIDENCE_DIR
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 build_consumer filesystem
 run_workflow filesystem-inside "${scratch}/filesystem" "${scratch}/filesystem/runner-temp" bounded --event-name=push
+check_action_isolation
 build_consumer mixed
 run_workflow mixed-external "${scratch}/mixed" "${scratch}/external" bounded --event-name=push
 run_workflow mixed-inside "${scratch}/mixed" "${scratch}/mixed/runner-temp" legacy \
 	--event-name=workflow_call --force-targets-json='["control-plane-api"]'
 check_changed_selection
+check_invalid_contract
 printf '%s\n' 'Filesystem workflows passed without OCI evidence recovery.'

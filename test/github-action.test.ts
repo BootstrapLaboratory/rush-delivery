@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
@@ -182,10 +182,7 @@ test("prepare workflow emits bounded local-copy Dagger Shell through the shared 
     await readFile(outputs["probe-args"], "utf8"),
     /workflow-needs-scan-evidence/u,
   );
-  assert.equal(
-    outputs.args,
-    path.join(tempDir, "rush-delivery-action/dagger-shell"),
-  );
+  assert.equal(outputs.args, path.join(outputs["input-dir"], "dagger-shell"));
   const daggerShell = await readFile(outputs.args, "utf8");
   assert.match(daggerShell, /^repo=\$\(host \| directory /u);
   assert.match(daggerShell, /--exclude='\*\*\/node_modules'/u);
@@ -230,6 +227,74 @@ test("Git source mode never reads local-copy ignore settings", async () => {
   assert.match(outputs.args, /--source-mode=git/u);
 
   await rm(tempDir, { force: true, recursive: true });
+});
+
+test("Action stages private inputs outside physical imports before Detect for both adapters", async (t) => {
+  const temp = mkdtempSync(path.join(tmpdir(), "rd-staging-test-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const repo = path.join(temp, "repo");
+  const inside = path.join(repo, "runner-temp");
+  const safe = path.join(temp, "safe");
+  const alias = path.join(temp, "alias");
+  for (const dir of [
+    inside,
+    safe,
+    path.join(repo, ".git"),
+    path.join(repo, ".dagger"),
+  ])
+    await mkdir(dir, { recursive: true });
+  writeFileSync(path.join(repo, "rush.json"), "{}");
+  await symlink(inside, alias);
+  const marker = path.join(temp, "runtime-marker");
+  writeFileSync(marker, "fixture only");
+  const dirs = new Set<string>();
+  for (const policy of ["bounded", "legacy"]) {
+    const output = path.join(temp, policy);
+    const env = {
+      GITHUB_ACTION_PATH: repoRoot,
+      GITHUB_SHA: "a".repeat(40),
+      GITHUB_OUTPUT: output,
+      GITHUB_WORKSPACE: repo,
+      RUNNER_TEMP: alias,
+      TMPDIR: safe,
+      INPUT_REPO: policy === "legacy" ? "repo" : repo,
+      INPUT_WORKDIR: temp,
+      INPUT_SOURCE_MODE: "local_copy",
+      INPUT_SOURCE_IMPORT_POLICY: policy,
+      INPUT_WORKFLOW_ENV: "SAFE_FIXTURE=1",
+      INPUT_RUNTIME_FILE_MAP: marker + "=>marker",
+      INPUT_APPLICATION_IMAGE_PROVIDER: "ghcr",
+      INPUT_DRY_RUN: "false",
+      INPUT_SCAN_EVIDENCE_ROOT: inside,
+    };
+    const result = runPrepare(env);
+    assert.equal(result.status, 0, result.stderr);
+    const prepared = parseGithubOutput(await readFile(output, "utf8"));
+    const dir = prepared["input-dir"];
+    assert.equal(path.dirname(dir), safe);
+    assert.equal((await stat(dir)).mode & 0o777, 0o700);
+    dirs.add(dir);
+    for (const key of [
+      "workflow-env-file",
+      "deploy-env-file",
+      "release-env-file",
+      "runtime-files",
+    ])
+      assert.equal(path.dirname(prepared[key]), dir);
+    assert.equal(
+      await readFile(path.join(prepared["runtime-files"], "marker"), "utf8"),
+      "fixture only",
+    );
+    assert.deepEqual(await readdir(inside), []);
+    assert.ok(prepared["probe-args"]);
+    assert.ok(!prepared["scan-evidence-dir"]);
+    // Explicit private inputs inside the imported tree must fail even through an alias.
+    const denied = runPrepare({ ...env, INPUT_RUNTIME_FILES: alias });
+    assert.notEqual(denied.status, 0);
+    assert.match(denied.stderr, /outside imported source/);
+    assert.deepEqual(await readdir(inside), []);
+  }
+  assert.equal(dirs.size, 2);
 });
 
 test("prepare workflow writes deploy env, runtime files, and Dagger args", async () => {
@@ -642,6 +707,7 @@ test("Action probes the same Git, bounded or legacy selection and attaches a rec
             RD_NEEDS_EVIDENCE: value,
             RD_WORKFLOW_VERB: outputs.verb,
             RD_WORKFLOW_ARGS: outputs.args,
+            RD_INPUT_DIR: outputs["input-dir"],
           },
           "--attach-scan-evidence",
         );

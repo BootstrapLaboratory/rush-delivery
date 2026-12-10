@@ -83,6 +83,8 @@ export class LocalSource {
     await assertBoundedLocalSource(this.repo, "workflow-needs-scan-evidence");
 
     return probeWorkflowScanEvidence({
+      releaseTargetsJson,
+      rushCacheProvider,
       toolchainImageProvider,
       toolchainImagePolicy,
       scanEvidenceSocket,

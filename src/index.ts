@@ -275,6 +275,8 @@ export class RushDelivery {
     scanEvidenceSocket?: Socket,
   ): Promise<boolean> {
     return probeWorkflowScanEvidence({
+      releaseTargetsJson,
+      rushCacheProvider,
       toolchainImageProvider,
       toolchainImagePolicy,
       scanEvidenceSocket,

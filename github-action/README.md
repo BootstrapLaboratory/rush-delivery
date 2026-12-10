@@ -25,6 +25,16 @@ workflow can evaluate them separately. Run commands with side effects in
 their own CI step, not in an argument substitution. The framework executes
 Build, Package and Deploy only in the workflow, never in the probe.
 
+The Action prepares env files and its default runtime bundle in a fresh
+private directory outside local imports. If the runner temp is inside the
+checkout, it tries an external `TMPDIR`, then the system temp. This choice is
+independent of `scan-evidence-root`: a directory-only workflow needs no
+report storage. Supply private env files, runtime bundles and mapped private
+files from outside the imported source. The prepared paths remain available
+to later trusted steps through the Action outputs; on persistent self-hosted
+runners, clean the returned `input-dir` after the last such step. Caller-owned
+runtime directories and retained reports have independent lifetimes.
+
 For a release, key the final checksum by its exact tag, set `bundled` to that
 tag and remove the `unreleased` entry. Update the install guide and the
 [OCI tutorial](../docs/tutorial/oci-application-images/README.md) to use the

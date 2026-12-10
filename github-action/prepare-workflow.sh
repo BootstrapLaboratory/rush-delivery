@@ -81,7 +81,7 @@ copy_file_if_present() {
 
 	[[ -f ${source} ]] || die "runtime file source does not exist: ${source}"
 	mkdir -p "$(dirname "${dest}")"
-	cp "${source}" "${dest}"
+	cp -T --remove-destination -- "${source}" "${dest}"
 	chmod go-rwx "${dest}"
 }
 
@@ -127,7 +127,6 @@ shell_quote_args() {
 }
 
 runner_temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-action_temp="${runner_temp}/rush-delivery-action"
 
 # This phase runs only after a successful Dagger planning step. It has no
 # workflow credentials and never evaluates Dagger output as shell code.
@@ -143,7 +142,8 @@ if [[ ${1-} == --attach-scan-evidence ]]; then
 	*) die "invalid workflow invocation for scan evidence" ;;
 	esac
 	evidence_parent="$(realpath -e -- "${INPUT_SCAN_EVIDENCE_ROOT:-${runner_temp}}")"
-	source_paths=("${GITHUB_WORKSPACE:-.}" "${INPUT_REPO:-.}" "${INPUT_RUNTIME_FILES:-${action_temp}/runtime-files}")
+	source_paths=("${GITHUB_WORKSPACE:-.}" "${INPUT_REPO:-.}")
+	if [[ -n ${INPUT_RUNTIME_FILES-} ]]; then source_paths+=("${INPUT_RUNTIME_FILES}"); fi
 	# The CLI may resolve relative host arguments from a different workdir.
 	for source_path in "${INPUT_REPO-}" "${INPUT_RUNTIME_FILES-}"; do
 		if [[ -n ${source_path} && ${source_path} != /* ]]; then
@@ -167,7 +167,7 @@ if [[ ${1-} == --attach-scan-evidence ]]; then
 	done
 	[[ -S ${evidence_ipc}/sink.sock ]] || die "private evidence listener failed to start"
 	if [[ ${RD_WORKFLOW_VERB} == shell ]]; then
-		[[ ${RD_WORKFLOW_ARGS} == "${action_temp}/dagger-shell" ]] || die "unexpected bounded workflow invocation"
+		[[ -n ${RD_INPUT_DIR-} && ${RD_WORKFLOW_ARGS} == "${RD_INPUT_DIR}/dagger-shell" ]] || die "unexpected bounded workflow invocation"
 		workflow_script="$(<"${RD_WORKFLOW_ARGS}")"
 		# The substitution is Dagger Shell syntax, never a host shell command.
 		# shellcheck disable=SC2016
@@ -179,15 +179,78 @@ if [[ ${1-} == --attach-scan-evidence ]]; then
 	exit 0
 fi
 
-mkdir -p "${action_temp}"
-
 module="${INPUT_MODULE:-${GITHUB_ACTION_PATH}}"
 entrypoint="${INPUT_ENTRYPOINT:-workflow}"
 repo_input="${INPUT_REPO-}"
+source_mode="${INPUT_SOURCE_MODE:-git}"
+cli_workdir="${INPUT_WORKDIR:-.}"
+import_roots=()
+add_import_root() {
+	local physical
+	physical="$(realpath -m -- "$1")" || die "cannot resolve source root"
+	import_roots+=("${physical}")
+}
+if [[ ${source_mode} == local_copy || -n ${repo_input} ]]; then
+	add_import_root "${repo_input:-${GITHUB_WORKSPACE:-.}}"
+	if [[ ${repo_input:-.} != /* ]]; then add_import_root "${cli_workdir}/${repo_input:-.}"; fi
+fi
+# Local Dagger module source is also imported, even for a Git consumer.
+if [[ ${module} == /* ]]; then module_path="${module}"; else module_path="${cli_workdir}/${module}"; fi
+if [[ -d ${module_path} ]]; then
+	add_import_root "${module_path}"
+	# A nested local module can import files relative to its Git context.
+	if module_context="$(git -C "${module_path}" rev-parse --show-toplevel 2>/dev/null)"; then
+		add_import_root "${module_context}"
+	fi
+fi
+
+outside_imports() {
+	local root
+	for root in "${import_roots[@]}"; do
+		if [[ $1/ == "${root%/}/"* ]]; then return 1; fi
+	done
+	return 0
+}
+
+# Relocating our copies does not remove a private original in local source.
+require_external_input() {
+	local physical
+	physical="$(realpath -m -- "$1")" || die "cannot resolve private input"
+	# Pure predicate with explicit return values; deliberately test its status.
+	# shellcheck disable=SC2310
+	outside_imports "${physical}" || die "private Action inputs must be outside imported source directories"
+}
+for input_file in "${INPUT_WORKFLOW_ENV_FILE-}" "${INPUT_DEPLOY_ENV_FILE-}" "${INPUT_RELEASE_ENV_FILE-}" "${INPUT_RUNTIME_FILES-}"; do
+	if [[ -n ${input_file} ]]; then require_external_input "${input_file}"; fi
+done
+if [[ -n ${INPUT_RUNTIME_FILES-} ]]; then
+	# The supplied runtime directory itself is a Dagger import. Do not put
+	# generated env files inside it, even when it is external to the checkout.
+	runtime_root="$(realpath -m -- "${INPUT_RUNTIME_FILES}")"
+	for root in "${import_roots[@]}"; do
+		[[ ${root}/ != "${runtime_root%/}/"* ]] || die "runtime-files must not contain imported sources"
+	done
+	add_import_root "${INPUT_RUNTIME_FILES}"
+fi
+
+# Select a physical parent BEFORE writing anything, never reuse a fixed name.
+# A self-hosted runner can put RUNNER_TEMP inside the checkout.
+action_temp=""
+for parent in "${runner_temp}" "${TMPDIR:-/tmp}" /tmp; do
+	parent="$(realpath -e -- "${parent}")" || continue
+	# outside_imports returns only a boolean; failures creating the dir are handled below.
+	# shellcheck disable=SC2310
+	if [[ -d ${parent} && -w ${parent} ]] && outside_imports "${parent}"; then
+		action_temp="$(mktemp -d -- "${parent%/}/rd-inputs.XXXXXXXX")" || continue
+		break
+	fi
+done
+[[ -n ${action_temp} ]] || die "no private staging parent outside imported source directories"
+write_output input-dir "${action_temp}"
 workflow_env_file="${action_temp}/dagger-workflow.env"
 deploy_env_file="${action_temp}/dagger-deploy.env"
 release_env_file="${action_temp}/dagger-release.env"
-runtime_files="${INPUT_RUNTIME_FILES:-${action_temp}/runtime-files}"
+runtime_files="$(realpath -m -- "${INPUT_RUNTIME_FILES:-${action_temp}/runtime-files}")"
 
 : >"${workflow_env_file}"
 : >"${deploy_env_file}"
@@ -233,7 +296,10 @@ if [[ -n ${INPUT_RUNTIME_FILE_MAP-} ]]; then
 			continue
 		fi
 
+		require_external_input "${source_path}"
 		dest_path="$(normalize_runtime_dest "${raw_dest}")"
+		actual_dest="$(realpath -m -- "${runtime_files}/${dest_path}")"
+		[[ ${actual_dest} == "${runtime_files%/}/"* ]] || die "runtime file destination must stay inside runtime-files"
 		copy_file_if_present "${source_path}" "${runtime_files}/${dest_path}"
 	done <<<"${INPUT_RUNTIME_FILE_MAP}"
 fi
@@ -255,7 +321,6 @@ toolchain_image_policy="${INPUT_TOOLCHAIN_IMAGE_POLICY-}"
 rush_cache_provider="${INPUT_RUSH_CACHE_PROVIDER:-off}"
 rush_cache_policy="${INPUT_RUSH_CACHE_POLICY-}"
 application_image_provider="${INPUT_APPLICATION_IMAGE_PROVIDER:-off}"
-source_mode="${INPUT_SOURCE_MODE:-git}"
 source_import_policy="${INPUT_SOURCE_IMPORT_POLICY:-bounded}"
 source_import_ignore_file="${INPUT_SOURCE_IMPORT_IGNORE_FILE:-.dagger/source-import.ignore}"
 source_repository_url="${INPUT_SOURCE_REPOSITORY_URL-}"

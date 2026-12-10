@@ -189,6 +189,48 @@ jobs:
             }
           '
 
+      - name: Prepare live filesystem isolation fixture
+        if: ${{ startsWith(matrix.surface, 'github-action-') && matrix.scenario == 'filesystem-only' }}
+        env:
+          CONSUMER: ${{ steps.consumer.outputs.repo }}
+        run: |
+          mkdir -- "${CONSUMER}/fixture-runner"
+          touch -- "${CONSUMER}/fixture-runner/public-marker"
+
+      - id: filesystem-live
+        name: Deploy a directory with a globally named OCI provider
+        if: ${{ startsWith(matrix.surface, 'github-action-') && matrix.scenario == 'filesystem-only' }}
+        uses: ./release-source
+        with:
+          repo: ${{ steps.consumer.outputs.repo }}
+          source-mode: local_copy
+          source-import-policy: ${{ matrix.surface == 'github-action-legacy' && 'legacy' || 'bounded' }}
+          scan-evidence-root: ${{ steps.consumer.outputs.repo }}/fixture-runner
+          application-image-provider: ghcr
+          dry-run: "false"
+          docker-socket: ""
+          include-github-env: "false"
+          workflow-env: RD_TEST_MARKER=synthetic-only
+          event-name: workflow_call
+          force-targets-json: '["control-plane-api"]'
+          git-sha: 0123456789abcdef0123456789abcdef01234567
+
+      - name: Verify live Deploy and isolated input paths
+        if: ${{ startsWith(matrix.surface, 'github-action-') && matrix.scenario == 'filesystem-only' }}
+        env:
+          CONSUMER: ${{ steps.consumer.outputs.repo }}
+          INPUT_DIR: ${{ steps.filesystem-live.outputs.input-dir }}
+          EVIDENCE_DIR: ${{ steps.filesystem-live.outputs.scan-evidence-dir }}
+          RESULT: ${{ steps.filesystem-live.outputs.output }}
+        run: |
+          set -euo pipefail
+          [[ -z ${EVIDENCE_DIR} && -d ${INPUT_DIR} && ${INPUT_DIR}/ != "${CONSUMER}/"* ]]
+          unexpected="$(find "${CONSUMER}/fixture-runner" -mindepth 1 ! -name public-marker -print -quit)"
+          [[ -z ${unexpected} ]]
+          result_file="$(mktemp)"
+          printf '%s' "${RESULT}" >"${result_file}"
+          node release-source/test/scripts/verify-oci-v081-acceptance-matrix.mjs filesystem-deploy "${result_file}" false
+
       - name: Install pinned Dagger CLI for module surfaces
         if: ${{ contains(matrix.surface, 'module') || contains(matrix.surface, 'launcher') }}
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
