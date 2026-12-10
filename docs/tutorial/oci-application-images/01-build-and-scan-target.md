@@ -118,6 +118,7 @@ artifact:
   image: control-plane-api
   platform: linux/amd64
   scan:
+    # Unrated findings block by default. Allow only with security-owner approval.
     fail_on:
       - high
       - critical

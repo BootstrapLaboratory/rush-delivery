@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip, zstdDecompress } from "node:zlib";
@@ -294,6 +294,9 @@ async function inspectPublishedImageArchive(
   expectedDigest,
   inspectArchiveEnvelope = true,
 ) {
+  if ((await stat(imageTarball)).size > MAX_IMAGE_ARCHIVE_BYTES) {
+    throw new Error("Acceptance image archive exceeds its size bound.");
+  }
   const archive = await readFile(imageTarball);
   const entries = parseTarArchive(
     archive,
