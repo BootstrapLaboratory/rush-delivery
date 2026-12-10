@@ -121,6 +121,48 @@ oci_acceptance_classify_failure() {
 	printf 'product-contract\n'
 }
 
+# Never forward a target name, arbitrary suffix, tool output or scanner data.
+# Only decode the framework's own complete preparation failure sentences.
+oci_acceptance_preparation_detail() {
+	local log_file="$1" status="$2"
+	if grep -Fqi 'engine is shutting down' "${log_file}"; then
+		printf 'engine-interrupted\n'
+	elif [[ ${status} == 124 ]]; then
+		printf 'timeout\n'
+	elif [[ ${status} == 137 ]]; then
+		printf 'interrupted\n'
+	else
+		LC_ALL=C awk '
+			BEGIN {
+				codes["Docker image build"]="image-build"
+				codes["Syft SBOM generation"]="syft-execution"
+				codes["SPDX SBOM validation"]="spdx-validation"
+				codes["Grype scan execution"]="grype-execution"
+				codes["Grype scanner severity threshold"]="grype-threshold"
+				codes["Grype scanner output validation"]="grype-report"
+				codes["Grype vulnerability policy"]="grype-policy"
+				codes["Grype assessment helper execution"]="grype-assessment"
+				codes["evidence preparation"]="evidence-preparation"
+			}
+			/OCI application image preparation failed:/ { heading=1 }
+			/OCI package target "[a-zA-Z0-9@._-]+" failed during / {
+				sub(/^.*OCI package target "[a-zA-Z0-9@._-]+" failed during /, "")
+				sub(/\r$/, "")
+				# Dagger logs append a trace context to the final error line.
+				# Discard it; never copy even a well-formed trace ID to evidence.
+				sub(/ \[traceparent:[a-f0-9-]+\]$/, "")
+				if (!sub(/\.$/, "")) next
+				n=split($0, stages, " and ")
+				for (i=1; i<=n; i++) {
+					code=(stages[i] in codes ? codes[stages[i]] : "unknown")
+					if (!seen[code]++) detail=detail (detail ? "," : "") code
+				}
+			}
+			END { print (heading && detail ? detail : "unknown") }
+		' "${log_file}"
+	fi
+}
+
 oci_acceptance_classify_failure_stage() {
 	local log_file="$1"
 
@@ -298,6 +340,17 @@ oci_acceptance_write_diagnostic() {
 	local failure_stage="$4"
 	local mutation_state="$5"
 	local cleanup_state="$6"
+	local preparation_detail="${7:-none}"
+	local detail_code
+	local -a detail_codes=()
+	[[ ${#preparation_detail} -le 200 && ${preparation_detail} =~ ^[a-z-]+(,[a-z-]+)*$ ]] || return 2
+	IFS=, read -ra detail_codes <<<"${preparation_detail}"
+	for detail_code in "${detail_codes[@]}"; do
+		case "${detail_code}" in
+		none | unknown | interrupted | timeout | engine-interrupted | image-build | syft-execution | spdx-validation | grype-execution | grype-threshold | grype-report | grype-policy | grype-assessment | evidence-preparation) ;;
+		*) return 2 ;;
+		esac
+	done
 
 	case "${outcome}" in
 	pending | passed | failed) ;;
@@ -332,10 +385,11 @@ oci_acceptance_write_diagnostic() {
 	(
 		umask 077
 		{
-			printf 'schema=rush-delivery-oci-acceptance-diagnostic/v2\n'
+			printf 'schema=rush-delivery-oci-acceptance-diagnostic/v3\n'
 			printf 'outcome=%s\n' "${outcome}"
 			printf 'failure_class=%s\n' "${failure_class}"
 			printf 'failure_stage=%s\n' "${failure_stage}"
+			printf 'preparation_detail=%s\n' "${preparation_detail}"
 			printf 'mutation_state=%s\n' "${mutation_state}"
 			printf 'cleanup_state=%s\n' "${cleanup_state}"
 		} >"${diagnostic_path}"

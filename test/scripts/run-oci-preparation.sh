@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Maintainer-only: build and scan the canonical fixture, with no finalization.
+set -euo pipefail
+umask 077
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+root="$(cd -- "${script_dir}/../.." && pwd -P)"
+# shellcheck source=test/scripts/lib/oci-acceptance.sh
+source "${script_dir}/lib/oci-acceptance.sh"
+
+pin="$(node -p 'require(process.argv[1]).engineVersion' "${root}/dagger.json")"
+if ! version="$(dagger version)" || [[ ${version} != "dagger ${pin} "* ]]; then
+	printf 'Local OCI preparation requires the project Dagger CLI %s.\n' "${pin}" >&2
+	exit 1
+fi
+
+scratch="$(mktemp -d /tmp/rd-oci-prep.XXXXXXXX)"
+trap 'find "${scratch}" -depth -delete' EXIT
+module="${scratch}/module"
+fixture="${scratch}/fixture"
+example=examples/oci-application-image-rush-repo
+mkdir -- "${module}" "${fixture}"
+# Import tracked inputs from the worktree (including unstaged edits), not
+# developer credentials, ignored dependencies, or stale generated artifacts.
+git -C "${root}" ls-files -z -- dagger.json package.json tsconfig.json yarn.lock src |
+	tar -C "${root}" --null -T - -cf - | tar -C "${module}" -xf -
+git -C "${root}" ls-files -z -- "${example}" |
+	tar -C "${root}" --null -T - -cf - | tar -C "${fixture}" --strip-components=2 -xf -
+cp -- "${root}/test/fixtures/oci-preparation/index.ts.template" "${module}/src/index.ts"
+
+printf 'Running the canonical Rush build, Syft, Grype and scan policy (no publication)...\n'
+status=0
+NO_COLOR=1 DAGGER_NO_NAG=1 timeout --kill-after=10s 600s \
+	dagger --progress=logs -m "${module}" call check-preparation --repo="${fixture}" \
+	>"${scratch}/result" 2>"${scratch}/private.log" || status=$?
+if ((status != 0)); then
+	detail="$(oci_acceptance_preparation_detail "${scratch}/private.log" "${status}")"
+	printf 'Local OCI preparation failed: %s (exit %d).\n' "${detail}" "${status}" >&2
+	exit "${status}"
+fi
+if [[ $(<"${scratch}/result") != "rush-delivery OCI preparation passed; engine=${pin}" ]]; then
+	printf 'Local OCI preparation returned no verified success marker for engine %s.\n' "${pin}" >&2
+	exit 1
+fi
+printf 'OCI preparation passed: SPDX and Grype report validated; policy passed. Nothing published.\n'

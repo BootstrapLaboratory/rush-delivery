@@ -27,6 +27,7 @@ diagnostic_failure_class="internal-error"
 diagnostic_failure_stage=internal
 diagnostic_mutation_state="not-started"
 diagnostic_cleanup_state="not-required"
+diagnostic_preparation_detail=none
 
 # shellcheck source=test/scripts/lib/oci-acceptance.sh
 source "${OCI_ACCEPTANCE_LIB}"
@@ -96,7 +97,8 @@ cleanup() {
 			"${diagnostic_failure_class}" \
 			"${diagnostic_failure_stage}" \
 			"${diagnostic_mutation_state}" \
-			"${diagnostic_cleanup_state}"
+			"${diagnostic_cleanup_state}" \
+			"${diagnostic_preparation_detail}"
 		local diagnostic_write_status=$?
 		set -e
 		if ((diagnostic_write_status != 0)); then
@@ -402,6 +404,15 @@ if ((acceptance_status != 0)); then
 			"${acceptance_log}" "${diagnostic_mutation_state}" "${acceptance_status}"
 	)"
 	diagnostic_failure_class="${failure_class}"
+	if [[ ${diagnostic_failure_stage} == image-preparation || ${diagnostic_failure_stage} == package-contract ]]; then
+		detail="$(oci_acceptance_preparation_detail "${acceptance_log}" "${acceptance_status}")"
+		# Without a preparation heading an engine interruption tells us nothing
+		# about registry mutation. Preserve the independent mutation classifier.
+		if [[ ${diagnostic_failure_stage} == image-preparation || ${detail} != unknown ]]; then
+			diagnostic_preparation_detail="${detail}"
+			printf 'OCI acceptance preparation detail: %s\n' "${detail}" >&2
+		fi
+	fi
 	if [[ ${failure_class} == registry-transport-ambiguous ]]; then
 		printf 'OCI acceptance infrastructure [registry-transport-ambiguous]: publication may have started; inspect and clean the unique namespace before a manual retry\n' >&2
 	elif [[ ${failure_class} == mutation-timeout-ambiguous ]]; then

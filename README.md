@@ -258,6 +258,42 @@ the worktree. See [local runs](docs/quick-start/local-run.md) and the
 [bounded local-copy guide](docs/local-copy-source-imports.md) for checksum
 installation, inclusion rules, and the `legacy` recovery path.
 
+### Maintainer check: real Syft and Grype before GitHub
+
+From a Rush Delivery Git checkout, run `npm run test:oci-preparation` before
+dispatching [OCI acceptance](.github/workflows/oci-acceptance.yml). Use the
+Dagger CLI/engine pair pinned in [dagger.json](dagger.json), Node.js 24,
+Bash, Git, tar and GNU timeout. This is separate from `npm test`: the first
+run needs network access for images, build dependencies and the Grype database.
+A warm engine can reuse these downloads; the command still runs a fresh Grype
+scan and applies the [fixture policy](examples/oci-application-image-rush-repo/.dagger/package/targets/control-plane-api.yaml).
+
+The check builds the canonical Rush fixture and calls the same image
+preparation code as Package. Success means Syft produced a validated SPDX
+document and a real Grype report passed Rush Delivery policy. No registry
+for writing, signing keys, GitHub token or client configuration is required.
+It reads tracked working files (including local edits); newly created source
+files must be tracked to be included. Run on a trusted local engine.
+
+On failure, the local command prints only a reason code (or a comma-separated
+list). Hosted single-image acceptance records the same codes in
+`preparation_detail` alongside the existing stage and mutation state.
+`image-build` is the Docker build; `syft-execution` / `spdx-validation` are
+SBOM generation / validation. `grype-execution` means the scanner did not
+produce a usable result; check engine health, database access and disk space
+before changing policy. `grype-report` / `grype-assessment` indicate invalid
+output / an assessment helper failure. `grype-threshold` / `grype-policy`
+mean the scanner threshold / Rush policy blocked the image. An interruption,
+timeout or `unknown` is **not** a passed scan or a vulnerability finding.
+Private logs and reports are not printed or uploaded by this check.
+
+After local success, qualify the same commit with hosted OCI acceptance
+(publish, sign, immutable readback and Deploy) and the
+[real Action smoke](.github/workflows/release-smoke.yml). For end-to-end testing
+outside GitHub, the [existing acceptance runner](test/scripts/run-oci-acceptance.sh)
+requires a separate trusted TLS registry and disposable credentials. A local
+preparation pass is not a substitute for these release checks.
+
 ## Documentation
 
 - [Documentation site](https://bootstraplaboratory.github.io/rush-delivery/)
