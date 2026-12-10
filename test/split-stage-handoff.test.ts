@@ -20,10 +20,6 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
 
-import type {
-  PackageManifest,
-  PublishedOciImagePackageManifestArtifact,
-} from "../src/model/package-manifest.ts";
 import {
   APPLICATION_IMAGE_CREDENTIAL_CAPABILITY_PATH,
   formatApplicationImageCredentialCapability,
@@ -35,10 +31,7 @@ import {
   assertPackageManifestDeployPreflight,
   assertPackageManifestEvidenceIntegrity,
 } from "../src/stages/deploy/package-manifest-preflight.ts";
-import {
-  formatPackageManifest,
-  parsePackageManifest,
-} from "../src/stages/package-stage/package-manifest.ts";
+import { parsePackageManifest } from "../src/stages/package-stage/package-manifest.ts";
 
 const execFileAsync = promisify(execFile);
 const gitSha = "0123456789abcdef0123456789abcdef01234567";
@@ -221,52 +214,6 @@ async function restoreTrustedPackageBundle(
   }
 }
 
-function publishedManifest(
-  evidence: Record<"provenance" | "sbom" | "scan", string>,
-): PackageManifest {
-  const artifact: PublishedOciImagePackageManifestArtifact = {
-    digest: imageDigest,
-    evidence: {
-      provenance: {
-        digest: sha256(evidence.provenance),
-        format: "slsa-provenance-v1",
-        path: ".dagger/runtime/evidence/control-plane/provenance.json",
-        subject_digest: imageDigest,
-      },
-      sbom: {
-        digest: sha256(evidence.sbom),
-        format: "spdx-json",
-        path: ".dagger/runtime/evidence/control-plane/sbom.spdx.json",
-        subject_digest: imageDigest,
-      },
-      scan: {
-        digest: sha256(evidence.scan),
-        path: ".dagger/runtime/evidence/control-plane/scan.json",
-        policy: ["critical", "high"],
-        result: "passed",
-        scanner: "grype-test",
-      },
-      signature: {
-        kind: "sigstore",
-        reference,
-        verified: true,
-      },
-    },
-    image: "control-plane",
-    kind: "oci_image",
-    platforms: ["linux/amd64"],
-    reference,
-    repository,
-    source_revision: gitSha,
-    status: "published",
-  };
-
-  return {
-    artifacts: { "control-plane": artifact },
-    schema_version: "rush-delivery-package-manifest/v2",
-  };
-}
-
 async function createPackageArchive(
   sourceDirectory: string,
   archivePath: string,
@@ -323,7 +270,14 @@ test("trusted split-stage bundle preserves identity, modes, symlinks, and digest
       writeFile(path.join(evidenceDirectory, "scan.json"), evidence.scan),
       writeFile(
         path.join(packagedDirectory, ".dagger/runtime/package-manifest.json"),
-        formatPackageManifest(publishedManifest(evidence)),
+        // Frozen by the released v0.9.1 formatter (db35bb8), not created
+        // by the reader under test. Restore and validate the saved handoff.
+        await readFile(
+          new URL(
+            "./fixtures/oci-contract/restored-v091-manifest.json",
+            import.meta.url,
+          ),
+        ),
       ),
       writeFile(
         path.join(

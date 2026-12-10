@@ -612,6 +612,18 @@ test("package manifest schema preserves filesystem target keys and rejects unsaf
   };
 
   assert.equal(validate(manifest), true, formatSchemaErrors(validate.errors));
+  const prior = new Ajv2020().compile(
+    (await readJson(
+      "schemas/v0.9.1/package-manifest.schema.json",
+    )) as AnySchema,
+  );
+  assert.equal(prior(manifest), true);
+  for (const on_unknown of ["allow", "block", "ignore", null]) {
+    const extended = structuredClone(manifest);
+    Object.assign(extended.artifacts.server.evidence.scan, { on_unknown });
+    assert.equal(validate(extended), on_unknown === "allow");
+    assert.equal(prior(extended), false);
+  }
 
   assert.equal(
     validate({

@@ -29,6 +29,17 @@ Deploy fixture, namespace recovery and security-engine step. Final release
 verification must be repeated after the partial-report and private-visibility
 checks and on the merge SHA.
 
+Final production tree at `ee3ed4b23650aed6c3bce5a2efcbee779bbd47f5`:
+[direct non-root CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48565144469)
+and local SDK self-check passed (449/449), [eight consumer surfaces](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48565170808)
+passed, and [cold private-GHCR qualification](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48565287001/job/149218276234)
+passed every live-OCI step including the partial/missing/malformed/failed-write
+cases, all three public Package paths, toolchain caching and cleanup.
+The [first complete eight-scenario matrix](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48562964825)
+passed its independent registry inventory and cleanup job. Both sites build;
+Trunk has no new findings. The remaining commit adds verifier controls and
+a restored handoff produced by the frozen v0.9.1 manifest formatter.
+
 Start from Rush Delivery `main`. Planning baseline is `0ecf0d1`; the
 released comparison is `v0.9.1` at
 `db35bb8eefef173aa052b1264b973bdb0794912d`. Target **Rush Delivery
@@ -109,7 +120,7 @@ package is a Dagger module and its package.json has no release version.
       Change another dependency only for an identified requirement and record
       the pin and test that justifies it. Keep the existing Grype, Syft,
       Cosign, Node, Yarn and Rush pins for the baseline comparison.
-- [ ] Make the first module call on the fresh candidate engine
+- [x] Make the first module call on the fresh candidate engine
       `dagger call ping`. Require the exact result `rush-delivery ready`.
       Run `dagger call self-check`; if the old runtime prevented the baseline
       self-check, record that and use the candidate as the working baseline.
@@ -183,7 +194,7 @@ With `fail_on: [high, critical]`, require the following results.
 | Empty matches                                                     | absent                    | Six zero counters. Pass the scan gate. |
 | Missing severity, null, blank, typo, malformed ID or invalid JSON | allow or block            | Invalid scanner output. Block.         |
 
-- [ ] Cover every row plus `[high]` with Critical only, normalized casing,
+- [x] Cover every row plus `[high]` with Critical only, normalized casing,
       duplicate vulnerability IDs, and a clean sibling alongside a failed
       target. Use [scan tests](../test/application-image-scan.test.ts),
       [batch tests](../test/oci-package-results.test.ts), metadata/schema and
@@ -199,12 +210,12 @@ exports evidence after finalization. Public Package functions return a
 `Directory`, and [workflow](../src/workflow/workflow.ts) returns a string.
 A second call can execute a different scan against an updated database.
 
-- [ ] Keep the original Grype `File` from the exact scanner execution through
+- [x] Keep the original Grype `File` from the exact scanner execution through
       validation/policy rejection. Keep any available report when another
       preparation step fails. Distinguish a scanner that produced no file,
       a retained report, and a failure to retain it. Preserve bytes, including
       formatting and trailing newline; compute SHA-256 over those bytes.
-- [ ] Prove the failure transport on the selected engine **before** wiring
+- [x] Prove the failure transport on the selected engine **before** wiring
       all entrypoints. Use a single evaluation with a typed result carrying
       the safe outcome plus a dedicated private diagnostics directory of
       files. Keep existing public calls strict and reuse the same execution
@@ -217,7 +228,7 @@ A second call can execute a different scan against an updated database.
       Where a caller-driven private sink is a smaller working design,
       it must satisfy the same one-run byte identity, isolation and failure
       tests. Record which transport works and its invocation here.
-- [ ] Deliver a tested operator path for standalone `package-deploy-targets`,
+- [x] Deliver a tested operator path for standalone `package-deploy-targets`,
       `build-and-package-deploy-targets` and composed `workflow`, including
       the Action. Preserve existing return types, successful stdout and
       nonzero exit semantics. Provide one command/Action example for retrieving
@@ -228,7 +239,7 @@ A second call can execute a different scan against an updated database.
       truthfully and document the evidence-capable invocation up front.
       A failed call followed by rerunning Package, an opaque cache ID, or a
       temporary directory removed before retrieval fails this gate.
-- [ ] Scope the export to the invocation and failed target(s). Use a new
+- [x] Scope the export to the invocation and failed target(s). Use a new
       owner-only directory outside the source/build context and workflow
       bundle, files readable only by the owner, safe names, and atomic
       completion. Document lifetime, cleanup, and how an authorized job
@@ -236,7 +247,7 @@ A second call can execute a different scan against an updated database.
       project metadata cannot redirect reports. Keep raw reports out of
       public artifacts, traces, summaries, cache uploads and Deploy mounts.
       Leave the existing successful evidence path and digest verification intact.
-- [ ] Integration-test a rejected real execution path with a deterministic
+- [x] Integration-test a rejected real execution path with a deterministic
       scanner response. Independently compare saved bytes and digest with
       the original, after command failure. Test concurrent runs/targets,
       missing report, failed write and a synthetic sensitive value. Assert
@@ -246,7 +257,7 @@ A second call can execute a different scan against an updated database.
 
 ## Phase 4 — Read back the published OCI bytes
 
-- [ ] Replace the second `from <published reference> | as-tarball` in the
+- [x] Replace the second `from <published reference> | as-tarball` in the
       [one-image runner](../test/scripts/run-oci-acceptance.sh). Start with
       the validated `repository@sha256:…` from Package. Read the original
       manifest by digest with the correct media type, then its config and
@@ -254,7 +265,7 @@ A second call can execute a different scan against an updated database.
       containing those exact bytes. Only the local layout index/envelope
       may be newly generated. Leave the pre-publication SBOM/scan input alone.
       [OCI Distribution specification](https://specs.opencontainers.org/distribution-spec/).
-- [ ] Prefer an existing registry client that can preserve digests inside
+- [x] Prefer an existing registry client that can preserve digests inside
       the Dagger harness. A candidate is a reviewed, digest-pinned Skopeo
       container with `copy --preserve-digests` and an explicit source auth
       file. Prove it works against the fixture's private trusted-TLS registry
@@ -266,21 +277,21 @@ A second call can execute a different scan against an updated database.
       must not forward registry authorization to a different host. Keep
       the original publish/sign/deploy commands single-attempt.
       [Skopeo copy semantics](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md).
-- [ ] Independently hash raw manifest bytes against the signed, published
+- [x] Independently hash raw manifest bytes against the signed, published
       subject. Check every referenced descriptor's size and SHA-256 before
       consuming a blob. Keep the single-platform fixture scope. If the
       signed root is an index, verify its exact bytes and descriptor chain to
       the supported platform, or reject it explicitly; never substitute the
       child digest for the root. Preserve the existing archive/decompression
       limits and bound registry transfers, entry counts and temporary storage.
-- [ ] Reuse the [archive verifier](../test/scripts/verify-oci-acceptance.mjs)
+- [x] Reuse the [archive verifier](../test/scripts/verify-oci-acceptance.mjs)
       for config/history, decompressed layer contents, archive envelope and
       existing protected-value/routing checks. Keep independent Cosign image
       signature, SPDX and SLSA attestations bound to the exact reference,
       local evidence hashes and digest-only Deploy. Verify archive identity
       and protected bytes before invoking the fixture's Deploy step, and
       retain the final Deploy result verification.
-- [ ] In [harness tests](../test/oci-acceptance-harness.test.ts), replace
+- [x] In [harness tests](../test/oci-acceptance-harness.test.ts), replace
       assertions that require the old Dagger export. Test a valid exact-byte
       archive. Change one byte (same length) in turn in manifest, config,
       and layer **without updating the expected digest/descriptors**. Require
@@ -299,12 +310,12 @@ A second call can execute a different scan against an updated database.
       isolated checkout with all referenced tags. The generator recreates
       its output tree. Review the new docs/sidebar/list and verify all older
       snapshots match the baseline. Use [development instructions](../docs/development.md).
-- [ ] Update root schemas and create a complete `schemas/v0.10.0/` snapshot
+- [x] Update root schemas and create a complete `schemas/v0.10.0/` snapshot
       with exact versioned IDs, editor hints and tests. Preserve every released
       schema directory, especially v0.9.1. Validate old and new metadata and
       successful handoffs against their proper schemas, including filesystem
       consumers, provider-off, and separately restored v0.9.1 OCI bundles.
-- [ ] Update the [OCI production guide](../docs/oci-application-images.md),
+- [x] Update the [OCI production guide](../docs/oci-application-images.md),
       [troubleshooting](../docs/oci-application-image-troubleshooting.md),
       [tutorial](../docs/tutorial/oci-application-images/README.md), API,
       Action/CLI usage, canonical example, upgrade guide and maintainer docs.
@@ -315,7 +326,7 @@ A second call can execute a different scan against an updated database.
       prerequisite for every project: existing teams can keep their target
       YAML; callers overriding the CLI or providing their own engine must
       align it with the qualified pair when adopting the new Rush release.
-- [ ] Align README/module/Action pins, both sites' current docs trees,
+- [x] Align README/module/Action pins, both sites' current docs trees,
       version selectors, schema URLs, provenance builder ID/buildType,
       release smoke defaults and verifiers. Update
       [documentation contracts](../test/documentation-contract.test.ts) and
@@ -325,19 +336,19 @@ A second call can execute a different scan against an updated database.
 
 ## Phase 6 — Verify the candidate and ship the exact tested commit
 
-- [ ] Install root dependencies with `yarn install --frozen-lockfile`. Run
+- [x] Install root dependencies with `yarn install --frozen-lockfile`. Run
       direct `npm test` as a normal user in a clean checkout, matching
       [PR CI](../.github/workflows/ci.yml). Commit candidate changes before
       running `npm run self-check:clean`, which archives HEAD and runs
       `yarn typecheck` and tests with Dagger's generated SDK. Keep direct
       non-root CI independent of ignored SDK state. Run applicable shell
       syntax/lint, Trunk and `git diff --check`.
-- [ ] Install each site's own lockfile with `npm ci --prefix website` and
+- [x] Install each site's own lockfile with `npm ci --prefix website` and
       `npm ci --prefix website-docusaurus`. Run `npm --prefix website-docusaurus run sync-versioned-inputs`,
       `npm run site:check`, `npm run site:build`, `npm run site:docusaurus:check`
       and `npm run site:docusaurus:build`. Check links, rendered examples,
       version selection, editor schemas and archive immutability.
-- [ ] Add a reproducible **cold-engine** job or equivalent maintained harness
+- [x] Add a reproducible **cold-engine** job or equivalent maintained harness
       to [manual OCI acceptance](../.github/workflows/oci-acceptance.yml).
       Start from empty engine storage on the exact candidate SHA. Record the
       handshake; make `ping` the first module call, then run the original

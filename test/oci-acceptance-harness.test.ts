@@ -115,6 +115,7 @@ function createOciImageArchive(
   compression: "gzip" | "zstd",
   historyCommand = "deterministic acceptance fixture",
   indexReference?: string,
+  fault?: "missing-layer" | "wrong-manifest-size",
 ): { archive: Buffer; manifestDigest: string } {
   const uncompressedLayer = createTar([
     { contents: Buffer.from(layerPayload, "utf8"), name: "payload.txt" },
@@ -165,7 +166,7 @@ function createOciImageArchive(
           digest: manifestDigest,
           mediaType: "application/vnd.oci.image.manifest.v1+json",
           platform: { architecture: "amd64", os: "linux" },
-          size: manifest.length,
+          size: manifest.length + (fault === "wrong-manifest-size" ? 1 : 0),
           ...(indexReference
             ? {
                 annotations: {
@@ -198,7 +199,10 @@ function createOciImageArchive(
       },
       {
         contents: layer,
-        name: `blobs/sha256/${layerDigest.slice("sha256:".length)}`,
+        name:
+          fault === "missing-layer"
+            ? "unreferenced"
+            : `blobs/sha256/${layerDigest.slice("sha256:".length)}`,
       },
     ]),
     manifestDigest,
@@ -1714,6 +1718,38 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
       offset += 512 + Math.ceil(size / 512) * 512;
     }
     assert.equal(damagedBlobs, 3);
+
+    for (const [fault, reason] of [
+      ["missing-layer", /image layer is missing a required file/],
+      ["wrong-manifest-size", /manifest descriptor does not match its blob/],
+    ] as const) {
+      const damaged = createOciImageArchive(
+        "safe image payload\n",
+        "gzip",
+        undefined,
+        undefined,
+        fault,
+      );
+      assert.equal(damaged.manifestDigest, imageDigest);
+      writeFileSync(imageTarball, damaged.archive);
+      const rejected = spawnSync(
+        process.execPath,
+        [
+          verifierPath,
+          outputDirectory,
+          gitSha,
+          protectedValuesFile,
+          repository,
+          imageTarball,
+          "",
+          dockerConfigFile,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, reason);
+      assert.equal(rejected.stderr.includes(token), false);
+    }
 
     const wrongImageArchive = createOciImageArchive(
       "safe image payload\n",

@@ -1,0 +1,46 @@
+{
+  "schema_version": "rush-delivery-package-manifest/v2",
+  "artifacts": {
+    "control-plane": {
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": {
+        "provenance": {
+          "digest": "sha256:40928202cb5d4915aaab65be872a903b8e0ad317288967092d90b4c4ec28052f",
+          "format": "slsa-provenance-v1",
+          "path": ".dagger/runtime/evidence/control-plane/provenance.json",
+          "subject_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sbom": {
+          "digest": "sha256:033f748d28edb19db9e73d8b31ea18fe6f08d668ee43c202e1c20fe5ffc2e28f",
+          "format": "spdx-json",
+          "path": ".dagger/runtime/evidence/control-plane/sbom.spdx.json",
+          "subject_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "scan": {
+          "digest": "sha256:be5e8a4d3e6916af4e8816dfcb3c4cf011cdd9695ac91eb944af5395b9441f34",
+          "path": ".dagger/runtime/evidence/control-plane/scan.json",
+          "policy": [
+            "critical",
+            "high"
+          ],
+          "result": "passed",
+          "scanner": "grype-0.116.1"
+        },
+        "signature": {
+          "kind": "sigstore",
+          "reference": "registry.example/product/control-plane@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "verified": true
+        }
+      },
+      "image": "control-plane",
+      "kind": "oci_image",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "reference": "registry.example/product/control-plane@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repository": "registry.example/product/control-plane",
+      "source_revision": "0123456789abcdef0123456789abcdef01234567",
+      "status": "published"
+    }
+  }
+}
