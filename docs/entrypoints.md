@@ -4,7 +4,7 @@ When consuming this module from CI, prefer Git source mode so Dagger clones the
 Rush repository internally:
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.1
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.2
 ```
 
 ## `workflow`
@@ -40,6 +40,15 @@ can run concurrently and are not transactional across external systems.
 
 For local runs against a checked-out working tree, use `rush-delivery-local`
 from the [bounded local-copy guide](local-copy-source-imports.md).
+
+## `workflow-needs-scan-evidence`
+
+The first-party Action and launcher call this probe when automatic scan
+recovery might be needed. It returns a boolean for the selected workflow
+targets, not a count of all OCI targets in the repository. It does not build
+or publish application images. Keep trusted extra arguments side-effect-free:
+the probe and actual workflow may evaluate them separately. See the
+[workflow API](api.md#entrypoints) and [upgrade guide](upgrade-v0.10.2.md).
 
 ## `validate`
 

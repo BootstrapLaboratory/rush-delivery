@@ -29,6 +29,10 @@ items:
     source: ../docs/rush-toolchain.md
     slug: rush-toolchain
     description: Add digest-pinned, checksummed tools to the shared Rush image.
+  - title: Upgrade To v0.10.2
+    source: ../docs/upgrade-v0.10.2.md
+    slug: upgrade-v0-10-2
+    description: Upgrade filesystem and OCI workflows with isolated Action inputs.
   - title: Upgrade To v0.10.1
     source: ../docs/upgrade-v0.10.1.md
     slug: upgrade-v0-10-1

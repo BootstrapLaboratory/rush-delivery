@@ -23,7 +23,7 @@ async function readJson(relativePath: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(repoRoot, relativePath), "utf8"));
 }
 
-test("v0.10.1 compatibility fragments satisfy current and immutable schemas", async () => {
+test("compatibility fragments satisfy root, v0.10.1 and v0.10.2 schemas", async () => {
   const ajv = new Ajv2020({ allErrors: true });
   for (const [exampleName, schemaName] of [
     [
@@ -38,6 +38,7 @@ test("v0.10.1 compatibility fragments satisfy current and immutable schemas", as
     for (const schemaPath of [
       `schemas/${schemaName}`,
       `schemas/v0.10.1/${schemaName}`,
+      `schemas/v0.10.2/${schemaName}`,
     ]) {
       const validate = ajv.compile((await readJson(schemaPath)) as AnySchema);
       assert.equal(

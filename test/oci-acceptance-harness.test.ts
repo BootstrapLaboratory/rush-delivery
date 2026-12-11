@@ -1631,12 +1631,12 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.1",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.2",
       resolvedDependencies: [{ digest: { gitCommit: gitSha } }],
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.1",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.2",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },
