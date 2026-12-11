@@ -9,6 +9,9 @@ workflows. It owns the release path from source acquisition through detect,
 validate, build, package, package release, and deploy while keeping
 project-specific behavior in metadata.
 
+See [The Rush Delivery Philosophy](docs/principles.md) for what belongs to
+Rush, what belongs to the project, and what Rush Delivery adds.
+
 Use it when a Rush monorepo needs one repeatable release path across CI and
 local debugging:
 
