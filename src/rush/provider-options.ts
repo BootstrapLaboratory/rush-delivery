@@ -53,6 +53,28 @@ const disabledRushCacheProviders: RushCacheProvidersDefinition = {
   providers: {},
 };
 
+/** Use the configured Detect toolchain, but never publish a toolchain or use the Rush install cache. */
+export async function resolveDetectToolchainOptions(
+  repo: Directory,
+  input: Pick<
+    RushProviderInput,
+    "toolchainImagePolicy" | "toolchainImageProvider"
+  >,
+) {
+  const options = await resolveRushProviderOptions(repo, {
+    toolchainImageProvider: input.toolchainImageProvider,
+    toolchainImagePolicy: input.toolchainImagePolicy,
+  });
+  return {
+    provider: options.toolchainImageProvider,
+    providers: options.toolchainImageProviders,
+    policy:
+      options.toolchainImagePolicy === "lazy"
+        ? ("pull-or-build" as const)
+        : options.toolchainImagePolicy,
+  };
+}
+
 export async function resolveRushProviderOptions(
   repo: Directory,
   input: RushProviderInput = {},

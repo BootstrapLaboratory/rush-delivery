@@ -26,7 +26,9 @@ test("standalone wrapper separates long durable paths, cleans IPC, preserves exi
         repo,
         "bash",
         "-c",
-        'test -S "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" || exit 78; printf "%s\\n" "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" >"$1"; ' +
+        // Publish the readiness marker only after its socket path is complete.
+        // Otherwise SIGTERM between open and write can turn dirname("") into ".".
+        'test -S "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" || exit 78; printf "%s\\n" "$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" >"$1.tmp" && mv -- "$1.tmp" "$1" || exit 79; ' +
           cmd,
         "bash",
         path.join(outer, id),
@@ -63,6 +65,7 @@ test("standalone wrapper separates long durable paths, cleans IPC, preserves exi
     );
     assert.equal(new Set(paths).size, 3);
     for (const socket of paths) {
+      assert.match(socket, /^\/tmp\/rd-ipc\.[A-Za-z0-9]{8}\/sink\.sock$/u);
       assert.ok(!socket.startsWith(store));
       await assert.rejects(stat(path.dirname(socket)), { code: "ENOENT" });
     }

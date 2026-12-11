@@ -4,8 +4,7 @@ import type { CiPlan } from "../model/ci-plan.ts";
 import type { NpmReleaseDefinition } from "../model/npm-release.ts";
 import { activateApplicationImageProvider } from "../application-images/activation.ts";
 import { buildRushBuildSteps } from "../stages/build-stage/rush-build-plan.ts";
-import { createCiPlan, formatCiPlan } from "../ci-plan/parse-ci-plan.ts";
-import { computeCiPlan } from "../stages/detect/compute-ci-plan.ts";
+import { formatCiPlan } from "../ci-plan/parse-ci-plan.ts";
 import {
   executePackagePlans,
   type ExecutePackagePlansOptions,
@@ -23,10 +22,11 @@ import {
   withBuildEnvironment,
 } from "../stages/build-stage/build-env.ts";
 import { logSection } from "../logging/sections.ts";
+import type { PreparedPackageTarget } from "../stages/package-stage/package-planning.ts";
 import {
-  preparePackageTargets,
-  type PreparedPackageTarget,
-} from "../stages/package-stage/package-planning.ts";
+  assertWorkflowScanEvidence,
+  planWorkflowPackages,
+} from "./package-selection.ts";
 import { writePackageRuntimeMetadata } from "../stages/package-stage/package-runtime-metadata.ts";
 
 const CI_PLAN_PATH = ".dagger/runtime/ci-plan.json";
@@ -117,6 +117,7 @@ export type BuildPackageWorkflowResult = {
 
 export type BuildPackageWorkflowOptions = RushWorkflowContainerOptions & {
   scanEvidenceSocket?: Socket;
+  requireScanEvidence?: boolean;
   applicationImageProvider?: string;
   buildHostEnv?: Record<string, string>;
   dryRun?: boolean;
@@ -165,43 +166,26 @@ export async function runBuildPackageWorkflow(
 
   const baseContainer = await prepareRushWorkflowContainer(repo, options);
   const releaseTargets = options.releaseTargets ?? [];
-  const deployCiPlan = options.skipDeployPlanning
-    ? createCiPlan({
-        affectedProjectsByDeployTarget: {},
-        deployTargets: [],
-        mode: eventName === "pull_request" ? "pull_request" : "release",
-        prBaseSha: eventName === "pull_request" ? prBaseSha : "",
-        releaseTargets: [],
-        validateTargets: [],
-      })
-    : await computeCiPlan(
-        repo,
-        baseContainer,
-        eventName,
-        forceTargetsJson,
-        prBaseSha,
-        deployTagPrefix,
-      );
-  const ciPlan = createCiPlan({
-    affectedProjectsByDeployTarget:
-      deployCiPlan.affected_projects_by_deploy_target,
-    deployTargets: deployCiPlan.deploy_targets,
-    mode: deployCiPlan.mode,
-    prBaseSha: deployCiPlan.pr_base_sha,
-    releaseTargets,
-    validateTargets: deployCiPlan.validate_targets,
-  });
+  const { ciPlan, packageTargets } = await planWorkflowPackages(
+    repo,
+    baseContainer,
+    {
+      artifactPrefix,
+      deployTagPrefix,
+      eventName,
+      forceTargetsJson,
+      prBaseSha,
+      releaseTargets,
+      skipDeployPlanning: options.skipDeployPlanning,
+    },
+  );
+  assertWorkflowScanEvidence(packageTargets, options);
   const detectedContainer = buildDetectedContainer(baseContainer, ciPlan);
   const buildMode = releaseTargets.includes("npm")
     ? "all-projects"
     : "deploy-targets";
   const needsRushLifecycle =
     buildMode === "all-projects" || ciPlan.deploy_targets.length > 0;
-  const packageTargets = await preparePackageTargets(
-    repo,
-    ciPlan.deploy_targets,
-    artifactPrefix,
-  );
   const applicationImageProviderActivation =
     await activateApplicationImageProvider(repo, packageTargets, {
       applicationImageProvider: options.applicationImageProvider,

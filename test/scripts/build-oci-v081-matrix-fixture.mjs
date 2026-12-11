@@ -246,6 +246,11 @@ set -euo pipefail
 [[ -n \${ARTIFACT_PATH-} ]]
 [[ -z \${ARTIFACT_KIND+x} ]]
 [[ -z \${ARTIFACT_EVIDENCE_DIR+x} ]]
+# The isolation fixture puts only a public marker in the runner directory.
+if [[ -f /workspace/fixture-runner/public-marker ]]; then
+  unexpected="$(find /workspace/fixture-runner -mindepth 1 ! -name public-marker -print -quit)"
+  [[ -z \${unexpected} ]]
+fi
 cmp "\${ARTIFACT_PATH}/payload.txt" "/workspace/apps/control-plane-api/src/payload.txt"
 printf 'MATRIX_FILESYSTEM_DEPLOY_OK:%s\\n' "\${ARTIFACT_PATH}"
 `,

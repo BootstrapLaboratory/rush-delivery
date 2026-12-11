@@ -688,17 +688,23 @@ test("OCI acceptance diagnostic artifact contains only its fixed redacted schema
       'oci_acceptance_write_diagnostic "$1" failed "$2" bundle-verification started succeeded',
       [diagnosticPath, sentinel],
     );
+    const unsafeDetail = runLibrary(
+      'oci_acceptance_write_diagnostic "$1" failed product-contract image-preparation not-started succeeded "$2"',
+      [diagnosticPath, "syft-execution," + sentinel],
+    );
     const diagnostic = readFileSync(diagnosticPath, "utf8");
 
     assert.equal(written.status, 0, written.stderr);
     assert.notEqual(rejected.status, 0);
+    assert.notEqual(unsafeDetail.status, 0);
     assert.equal(
       diagnostic,
       [
-        "schema=rush-delivery-oci-acceptance-diagnostic/v2",
+        "schema=rush-delivery-oci-acceptance-diagnostic/v3",
         "outcome=failed",
         "failure_class=verification-contract",
         "failure_stage=bundle-verification",
+        "preparation_detail=none",
         "mutation_state=started",
         "cleanup_state=succeeded",
         "",
@@ -980,6 +986,7 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
       "  printf '%s\\n' 'OCI package target \"control-plane-api\" failed during registry publication.'",
       "else",
       "  printf '%s\\n' 'OCI application image preparation failed:'",
+      "  printf '%s\\n' 'OCI package target \"control-plane-api\" failed during Syft SBOM generation and Grype scan execution.'",
       "fi",
       "printf '%s\\n' 'connection reset by peer'",
       "exit 19",
@@ -1039,6 +1046,14 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
       /failure_stage=image-preparation/,
     );
     assert.match(result.stderr, /\[registry-transport\/image-preparation\]/);
+    assert.match(
+      result.stderr,
+      /preparation detail: syft-execution,grype-execution/,
+    );
+    assert.match(
+      readFileSync(diagnosticPath, "utf8"),
+      /^preparation_detail=syft-execution,grype-execution$/m,
+    );
     assert.doesNotMatch(result.stderr, /registry-transport-ambiguous/);
 
     const afterBoundary = spawnSync("bash", [acceptanceScriptPath], {
@@ -1616,12 +1631,12 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.1",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.2",
       resolvedDependencies: [{ digest: { gitCommit: gitSha } }],
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.1",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.2",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },

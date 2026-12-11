@@ -254,7 +254,7 @@ Options:
   --trusted-extra-args SOURCE          Append trusted raw Dagger function arguments
   --help                               Show this help
 
-Private Grype evidence (live workflow enables this automatically):
+Private Grype evidence (automatic for selected live OCI images):
   rush-delivery-local --with-scan-evidence REPO COMMAND [ARGS...]
   COMMAND receives RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET. Supply it to Package
   with --scan-evidence-socket. RUSH_DELIVERY_EVIDENCE_ROOT selects an
@@ -561,7 +561,7 @@ done
 rush_delivery_entrypoint="$1"
 shift
 case "${rush_delivery_entrypoint}" in
-workflow | validate | release-packages) ;;
+workflow | workflow-needs-scan-evidence | validate | release-packages) ;;
 releasePackages) rush_delivery_entrypoint="release-packages" ;;
 *) rush_delivery_local_die "unsupported entrypoint: ${rush_delivery_entrypoint}" ;;
 esac
@@ -573,6 +573,12 @@ bounded | legacy) ;;
 esac
 
 rush_delivery_repo="$(rush_delivery_resolve_repo "${rush_delivery_repo}")"
+
+if [[ ${rush_delivery_policy} == "legacy" ]]; then
+	[[ ${rush_delivery_ignore_file_set} == "false" ]] || rush_delivery_local_die "legacy policy cannot use a source import ignore file"
+	[[ ${rush_delivery_emit_shell} == "false" ]] || rush_delivery_local_die "legacy policy cannot emit bounded Dagger Shell"
+	[[ -z ${rush_delivery_trusted_extra_args} ]] || rush_delivery_local_die "legacy policy cannot use trusted raw extra arguments"
+fi
 
 if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == workflow ]]; then
 	provider=off
@@ -592,18 +598,34 @@ if [[ ${rush_delivery_emit_shell} == false && ${rush_delivery_entrypoint} == wor
 		*) ;; # Other workflow arguments pass through untouched.
 		esac
 	done
-	if [[ ${provider} != off && ${dry} == false && ${supplied_socket} == false ]]; then
+	# Raw extras are trusted Dagger code and may override typed options. Let
+	# the module evaluate their effective values; never parse them as Bash.
+	if [[ ${supplied_socket} == false && (-n ${rush_delivery_trusted_extra_args} || (${provider} != off && ${dry} =~ ^(0|[Ff]|false|False|FALSE)$)) ]]; then
 		if [[ -z ${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET-} ]]; then
-			RUSH_DELIVERY_INTERNAL_RUNTIME_DIR="${runtime_root}" exec "${BASH_SOURCE[0]}" --with-scan-evidence "${rush_delivery_repo}" "${BASH_SOURCE[0]}" "${rush_delivery_original_args[@]}"
+			# Use the same source adapter, excludes and workflow argv for Detect.
+			# A mutable checkout or deploy tag may change after this probe;
+			# the actual workflow independently enforces the socket requirement.
+			probe_args=("--module=${rush_delivery_module}" "--repo=${rush_delivery_repo}" "--source-import-policy=${rush_delivery_policy}")
+			if [[ ${rush_delivery_ignore_file_set} == true ]]; then
+				probe_args+=("--source-import-ignore-file=${rush_delivery_ignore_file}")
+			fi
+			if [[ -n ${rush_delivery_trusted_extra_args} ]]; then
+				probe_args+=("--trusted-extra-args=${rush_delivery_trusted_extra_args}")
+			fi
+			decision="$("${BASH_SOURCE[0]}" "${probe_args[@]}" -- workflow-needs-scan-evidence "$@")"
+			case "${decision}" in
+			true) RUSH_DELIVERY_INTERNAL_RUNTIME_DIR="${runtime_root}" exec "${BASH_SOURCE[0]}" --with-scan-evidence "${rush_delivery_repo}" "${BASH_SOURCE[0]}" "${rush_delivery_original_args[@]}" ;;
+			false) ;;
+			*) rush_delivery_local_die "invalid scan evidence selection result" ;;
+			esac
+		else
+			set -- "$@" "--scan-evidence-socket=${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"
 		fi
-		set -- "$@" "--scan-evidence-socket=${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET}"
+		set -- "$@" --require-scan-evidence=true
 	fi
 fi
 
 if [[ ${rush_delivery_policy} == "legacy" ]]; then
-	[[ ${rush_delivery_ignore_file_set} == "false" ]] || rush_delivery_local_die "legacy policy cannot use a source import ignore file"
-	[[ ${rush_delivery_emit_shell} == "false" ]] || rush_delivery_local_die "legacy policy cannot emit bounded Dagger Shell"
-	[[ -z ${rush_delivery_trusted_extra_args} ]] || rush_delivery_local_die "legacy policy cannot use trusted raw extra arguments"
 	exec dagger call -m "${rush_delivery_module}" "${rush_delivery_entrypoint}" "$@" --source-mode=local_copy --repo="${rush_delivery_repo}"
 fi
 

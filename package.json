@@ -13,6 +13,7 @@
     "pretest": "npm run site:sync-docs && npm run site:docusaurus:sync-docs",
     "test": "node --test --experimental-strip-types test/*.test.ts",
     "test:dagger-security-engine": "bash test/scripts/run-dagger-security-engine.sh",
+    "test:oci-preparation": "bash test/scripts/run-oci-preparation.sh",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

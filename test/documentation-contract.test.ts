@@ -25,8 +25,8 @@ import { parsePackageManifest } from "../src/stages/package-stage/package-manife
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
-const currentRelease = "v0.10.1";
-const previousRelease = "v0.10.0";
+const currentRelease = "v0.10.2";
+const previousRelease = "v0.10.1";
 const daggerVersion = "v0.21.12";
 
 type MarkdownFence = {
@@ -294,7 +294,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const docsFiles = await listFiles("docs", (file) => file.endsWith(".md"));
   const currentReferenceFiles = [
     "README.md",
-    ...docsFiles.filter((file) => !/upgrade-v(?!0\.10\.1\.md$)/u.test(file)),
+    ...docsFiles.filter((file) => !/upgrade-v(?!0\.10\.2\.md$)/u.test(file)),
     "website/src/pages/index.astro",
     "website-docusaurus/src/pages/index.tsx",
   ];
@@ -425,8 +425,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     "website-docusaurus/src/pages/index.tsx",
   ]) {
     const source = await readRepoFile(homepage);
-    assert.match(source, /BootstrapLaboratory\/rush-delivery@v0\.10\.1/u);
-    assert.match(source, /\/schemas\/v0\.10\.1\//u);
+    assert.match(source, /BootstrapLaboratory\/rush-delivery@v0\.10\.2/u);
+    assert.match(source, /\/schemas\/v0\.10\.2\//u);
   }
 
   const packageImageSource = await readRepoFile(
@@ -434,11 +434,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   );
   assert.match(
     packageImageSource,
-    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.10\.1/u,
+    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.10\.2/u,
   );
   assert.match(
     packageImageSource,
-    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.10\.1/u,
+    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.10\.2/u,
   );
 
   const cosignSource = await readRepoFile("src/application-images/cosign.ts");

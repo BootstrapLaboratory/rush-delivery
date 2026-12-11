@@ -1,6 +1,6 @@
 # OCI Application-Image Troubleshooting
 
-Use this runbook for Rush Delivery `v0.10.1` OCI Package and digest-only Deploy
+Use this runbook for Rush Delivery `v0.10.2` OCI Package and digest-only Deploy
 failures. The central rule is simple: once registry mutation may have started,
 do not automatically replay the whole workflow. Inspect the subject, navigation
 tag, signatures, and attestations first.
@@ -13,7 +13,7 @@ inspection and cleanup links are in
 ## First Response
 
 For `Grype vulnerability policy`, share the six counters and effective
-policy; use the [private report procedure](upgrade-v0.10.1.md) for the exact
+policy; use the [private report procedure](upgrade-v0.10.2.md) for the exact
 bytes. `Grype assessment helper execution` means the pinned helper could
 not start or read/assess its input. Check image access, runner resources
 and engine health before blaming scanner JSON. `Grype scanner severity

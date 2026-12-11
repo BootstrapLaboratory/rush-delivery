@@ -87,6 +87,9 @@ jobs:
       - name: Recover deterministic rejected reports through all Package entrypoints
         run: bash test/scripts/run-scan-rejection-engine.sh
 
+      - name: Keep filesystem-only workflows independent of OCI evidence storage
+        run: bash test/scripts/run-filesystem-evidence-engine.sh
+
       - name: Prove provider-backed mixed-language Rush toolchain caching
         env:
           GITHUB_ACTOR: ${{ github.actor }}

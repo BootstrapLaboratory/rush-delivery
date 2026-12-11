@@ -97,10 +97,10 @@ docs. When adding or renaming public docs pages, update both:
 Schemas under [`../schemas`](../schemas) are copied into the static site during
 website builds and are published under `/rush-delivery/schemas/`. Exact release
 schemas also live under versioned subdirectories such as
-`/rush-delivery/schemas/v0.10.1/`.
+`/rush-delivery/schemas/v0.10.2/`.
 
 When releasing a version that changes schema behavior, create a new versioned
-schema snapshot such as `schemas/v0.10.1`, keep earlier directories immutable,
+schema snapshot such as `schemas/v0.10.2`, keep earlier directories immutable,
 and update the root schemas to the current release shape.
 
 ## Versioned Docusaurus Docs
@@ -145,6 +145,20 @@ editor stability matters, while root schema URLs continue to track the current
 release.
 
 ## Qualifying OCI readback and startup
+
+Before spending hosted runner time, run `npm run test:oci-preparation` from
+the release checkout. This builds the canonical fixture with real Syft and
+Grype, applies the Package policy, and stops before registry publication.
+No registry credentials or signing keys are needed. A cold engine needs
+network access for build inputs and the scanner database. A missing database
+or interrupted engine is not a successful scan.
+
+Single-image hosted acceptance writes fixed reason codes in the v3 diagnostic
+artifact's `preparation_detail` field. For example, `image-build` indicates a
+Docker build failure, `grype-execution` a scanner execution failure, and
+`grype-policy` a policy rejection. These codes do not disclose the raw report
+or determine whether registry cleanup is needed: use `mutation_state` and
+`cleanup_state` for that. See the [maintainer command](../test/scripts/run-oci-preparation.sh).
 
 On a fresh hosted runner, OCI acceptance requires the pinned CLI/engine
 handshake and exact `call ping` response before the one-image fixture. An

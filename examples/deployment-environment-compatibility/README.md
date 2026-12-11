@@ -1,6 +1,6 @@
 # Deployment Environment Compatibility Examples
 
-These are credential-free `v0.10.1` configuration fragments for the three
+These are credential-free `v0.10.2` configuration fragments for the three
 opt-in contracts:
 
 - copy `application-image-providers.yaml` to
