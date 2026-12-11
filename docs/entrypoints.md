@@ -4,7 +4,7 @@ When consuming this module from CI, prefer Git source mode so Dagger clones the
 Rush repository internally:
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.2
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.11.0
 ```
 
 ## `workflow`
@@ -48,7 +48,7 @@ recovery might be needed. It returns a boolean for the selected workflow
 targets, not a count of all OCI targets in the repository. It does not build
 or publish application images. Keep trusted extra arguments side-effect-free:
 the probe and actual workflow may evaluate them separately. See the
-[workflow API](api.md#entrypoints) and [upgrade guide](upgrade-v0.10.2.md).
+[workflow API](api.md#entrypoints) and [upgrade guide](upgrade-v0.11.0.md).
 
 ## `validate`
 
@@ -225,6 +225,38 @@ replace `off` with that provider name. Follow the
 [OCI application images tutorial](tutorial/oci-application-images/README.md)
 before using the lower-level split-stage APIs.
 
+## `build-and-package-oci-artifacts`
+
+Builds and packages OCI targets that explicitly opt out of managed deployment.
+It requires a valid mixed repository, including an existing managed services
+mesh. The requested targets must be real Rush projects with
+`delivery: package_only` OCI Package metadata and no mesh or Deploy entries.
+
+```sh
+dagger -m "$RUSH_DELIVERY_MODULE" call build-and-package-oci-artifacts \
+  --repo=. --targets-json='["customer-image"]' --git-sha="$(git rev-parse HEAD)" \
+  --dry-run=true --application-image-provider=off \
+  export --path="$PACKAGE_DIR"
+```
+
+Required: `repo`, an explicit nonempty JSON array `targets-json` with unique
+eligible names, and a full lowercase commit `git-sha`. There is no implicit
+selection and managed targets cannot be included. `dry-run` defaults to
+`true`, and `application-image-provider` defaults to `off`. For live
+publication select a named provider and provide its protected inputs through
+`deploy-env-file` plus a private `scan-evidence-socket`. The optional
+`source-repository-url` must be credential-free; set it to the real source
+repository URL for production provenance.
+
+The explicit call uses plain Rush Build and does not require a framework
+Rush cache provider file. If you have one, it must still be valid.
+
+The returned directory contains the normal v2 manifest and, after successful
+live publication, local evidence. This API never runs Deploy or updates
+deploy tags. It has no new Action input. Follow the
+[mixed-repository walkthrough](tutorial/oci-application-images/09-package-only-images.md)
+for local and protected CI commands.
+
 ## `deploy-release`
 
 Deploys selected targets from an already packaged workspace. It executes deploy
@@ -294,7 +326,8 @@ For OCI-specific package/deploy behavior, use the
 
 Returns a simple readiness marker.
 
-Use it only to verify that the module is callable.
+Use it only to verify that the module is callable, not that repository metadata,
+provider credentials, scanner data, or OCI publication are ready.
 
 ```sh
 dagger -m "$RUSH_DELIVERY_MODULE" call ping

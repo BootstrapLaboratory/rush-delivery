@@ -97,10 +97,10 @@ docs. When adding or renaming public docs pages, update both:
 Schemas under [`../schemas`](../schemas) are copied into the static site during
 website builds and are published under `/rush-delivery/schemas/`. Exact release
 schemas also live under versioned subdirectories such as
-`/rush-delivery/schemas/v0.10.2/`.
+`/rush-delivery/schemas/v0.11.0/`.
 
 When releasing a version that changes schema behavior, create a new versioned
-schema snapshot such as `schemas/v0.10.2`, keep earlier directories immutable,
+schema snapshot such as `schemas/v0.11.0`, keep earlier directories immutable,
 and update the root schemas to the current release shape.
 
 ## Versioned Docusaurus Docs
@@ -168,3 +168,9 @@ manifest and blobs by digest using pinned Skopeo, and checks their sizes and
 hashes before Deploy. Rebuilding an archive from an imported container is not
 a registry readback: identical layers can accompany different config/history
 and therefore a different signed subject. Mutation commands are never retried.
+
+Dispatch release smoke from the ref being qualified, not from a newer
+workflow against an older tag. The v0.11.0 workflow expects the package-only
+smoke helper in the checked-out target and fails if it is missing. To verify
+v0.10.2, dispatch the workflow at `--ref v0.10.2` with that tag and its peeled
+commit as inputs.

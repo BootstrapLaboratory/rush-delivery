@@ -415,7 +415,7 @@ test("the complete v0.9.1 schema snapshot remains byte-immutable", async () => {
   );
 });
 
-test("current root schemas match the complete v0.10.2 snapshot", async () => {
+test("the v0.10.2 schemas stay immutable and v0.11.0 mirrors every current schema", async () => {
   const rootNames = (
     await readdir(path.join(repoRoot, "schemas"), {
       withFileTypes: true,
@@ -429,6 +429,11 @@ test("current root schemas match the complete v0.10.2 snapshot", async () => {
     .sort();
 
   assert.deepEqual(snapshotNames, rootNames);
+  assert.deepEqual(
+    (await readdir(path.join(repoRoot, "schemas/v0.11.0"))).sort(),
+    rootNames,
+  );
+  const sum = createHash("sha256");
   for (const schemaName of rootNames) {
     const rootSchema = await readFile(
       path.join(repoRoot, "schemas", schemaName),
@@ -438,10 +443,107 @@ test("current root schemas match the complete v0.10.2 snapshot", async () => {
       path.join(repoRoot, "schemas/v0.10.2", schemaName),
       "utf8",
     );
+    const digest = createHash("sha256").update(snapshotSchema).digest("hex");
+    sum.update(digest + "  schemas/v0.10.2/" + schemaName + "\n");
+    const candidateSchema = await readFile(
+      path.join(repoRoot, "schemas/v0.11.0", schemaName),
+      "utf8",
+    );
     assert.equal(
-      snapshotSchema.replace("/schemas/v0.10.2/", "/schemas/"),
-      rootSchema,
-      `${schemaName} must differ only by the immutable v0.10.2 $id`,
+      candidateSchema,
+      rootSchema.replace("/schemas/", "/schemas/v0.11.0/"),
+    );
+    if (schemaName !== "package-target.schema.json") {
+      assert.equal(
+        snapshotSchema.replace("/schemas/v0.10.2/", "/schemas/"),
+        rootSchema,
+        `${schemaName} must differ only by the immutable v0.10.2 $id`,
+      );
+    }
+  }
+  assert.equal(
+    sum.digest("hex"),
+    "347807068f0ce477f4706fd93b01a6d69f59a15be644752af91da4ab247446ab",
+  );
+});
+
+test("Package schema and parser agree on explicit OCI-only delivery in YAML", async () => {
+  const ajv = new Ajv2020();
+  const current = ajv.compile(
+    (await readJson("schemas/package-target.schema.json")) as AnySchema,
+  );
+  const released = ajv.compile(
+    (await readJson("schemas/v0.10.2/package-target.schema.json")) as AnySchema,
+  );
+  const oci = [
+    "artifact:",
+    "  kind: oci_image",
+    "  context: apps/server",
+    "  dockerfile: apps/server/Dockerfile",
+    "  image: platform/server",
+    "  platform: linux/amd64",
+    "  scan:",
+    "    fail_on: [high, critical]",
+  ].join("\n");
+  const directory = "artifact: { kind: directory, path: dist }";
+  const archive =
+    "artifact: { kind: rush_deploy_archive, project: server, scenario: server, output: out }";
+  for (const artifact of [oci, directory, archive]) {
+    const unmarked = `name: server\n${artifact}\n`;
+    const marked = unmarked + "delivery: package_only\n";
+    assert.equal(current(parseYaml(unmarked)), true);
+    assert.equal(released(parseYaml(unmarked)), true);
+    assert.equal(
+      Object.hasOwn(parsePackageTarget(unmarked), "delivery"),
+      false,
+    );
+    assert.equal(released(parseYaml(marked)), false);
+    assert.equal(current(parseYaml(marked)), artifact === oci);
+    if (artifact === oci) {
+      assert.deepEqual(parsePackageTarget(marked), {
+        ...parsePackageTarget(unmarked),
+        delivery: "package_only",
+      });
+    } else {
+      assert.throws(() => parsePackageTarget(marked), /requires an oci_image/);
+    }
+  }
+  for (const value of [
+    "",
+    "null",
+    "package-only",
+    "managed",
+    "true",
+    "42",
+    "[package_only]",
+    "{}",
+  ]) {
+    const yaml = `name: server\n${oci}\ndelivery: ${value}\n`;
+    assert.equal(current(parseYaml(yaml)), false, value);
+    assert.throws(
+      () => parsePackageTarget(yaml),
+      /delivery must be package_only/,
+    );
+  }
+  const misspelled = `name: server\n${oci}\ndelivry: package_only\n`;
+  assert.equal(current(parseYaml(misspelled)), false);
+  assert.throws(
+    () => parsePackageTarget(misspelled),
+    /unsupported field: delivry/,
+  );
+  for (const name of [
+    "--all",
+    "prototype",
+    ...Object.getOwnPropertyNames(Object.prototype),
+  ]) {
+    const managed = `name: ${JSON.stringify(name)}\n${oci}\n`;
+    const explicit = managed + "delivery: package_only\n";
+    assert.equal(current(parseYaml(managed)), true, name);
+    assert.equal(parsePackageTarget(managed).name, name);
+    assert.equal(current(parseYaml(explicit)), false, name);
+    assert.throws(
+      () => parsePackageTarget(explicit),
+      /not eligible for explicit selection/,
     );
   }
 });

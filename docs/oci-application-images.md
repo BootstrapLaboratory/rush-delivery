@@ -1,8 +1,10 @@
 # OCI Application Images
 
-Rush Delivery `v0.10.2` can package a deploy target as a single-platform OCI
-image, publish it, sign and attest the immutable digest, and hand that digest to
-project-owned Deploy code. This page is the production contract and operator
+Rush Delivery `v0.11.0` packages single-platform OCI images, publishes them,
+and signs and attests the immutable digest. Managed services hand that digest
+to project-owned Deploy code. Use the
+[mixed-repository walkthrough](tutorial/oci-application-images/09-package-only-images.md)
+to publish a customer image with the same evidence but no Deploy. This page is the production contract and operator
 runbook. Follow the [end-to-end tutorial](tutorial/oci-application-images/README.md)
 for a first deployment, use the [registry recipes](oci-registry-recipes.md) to
 configure a provider, and use the
@@ -49,7 +51,7 @@ packaged directory (trusted release-control bundle)
     `-- .dagger/runtime/evidence/<target>/*         locally hashed
     |
     v
-Deploy preflight for every selected target
+Managed Deploy only: preflight for every selected target
     manifest invariants --> expected source SHA --> credential-name boundary
                         --> local evidence hashes
     |
@@ -57,6 +59,10 @@ Deploy preflight for every selected target
 project-owned Deploy script
     `-- consumes repository@sha256:...; no rebuild or tag lookup
 ```
+
+The explicit package-only path enters at target selection and ends at the
+packaged directory. It does not run Detect, change the CI plan, or reach any
+Deploy step in this diagram.
 
 There are three separate trust claims:
 
@@ -79,12 +85,14 @@ There are three separate trust claims:
 ### OCI package target
 
 Declare one artifact in `.dagger/package/targets/<target>.yaml`. The target name
-must agree with the Rush project, services mesh, package filename, and Deploy
-target. The complete constraints are in the immutable
-[`v0.10.2` package-target schema](../schemas/v0.10.2/package-target.schema.json).
+must agree with the Rush project and Package filename. A managed target also
+requires matching mesh and Deploy metadata. An explicitly marked
+`delivery: package_only` target requires neither and must not appear in the mesh,
+in its dependencies or in Deploy metadata. The complete field constraints are in the immutable
+[`v0.11.0` package-target schema](../schemas/v0.11.0/package-target.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/package-target.schema.json
 name: control-plane-api
 artifact:
   kind: oci_image
@@ -139,10 +147,10 @@ Deploy never consumes that tag.
 Providers live only at `.dagger/application-images/providers.yaml`. They are
 independent of source, toolchain-image, Rush-cache, npm, and deployment-platform
 authentication. See the immutable
-[`v0.10.2` provider schema](../schemas/v0.10.2/application-image-providers.schema.json).
+[`v0.11.0` provider schema](../schemas/v0.11.0/application-image-providers.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
@@ -240,6 +248,15 @@ See [Entrypoints](entrypoints.md) for every general input. A package operation
 requires a full 40-character hexadecimal Git SHA for OCI intent, including dry
 runs, and normalizes it to lowercase. Live publication also uses the normalized
 SHA for the source label, provenance, and navigation tag.
+
+The explicit [`build-and-package-oci-artifacts`](entrypoints.md#build-and-package-oci-artifacts)
+entrypoint uses the same Build, scan policy, signing, attestation and v2
+evidence pipeline for package-only OCI targets. It takes an explicit list
+and lowercase source SHA, defaults to provider-off dry-run and requires a
+private scan-evidence socket in live mode. Use distinct invocations for
+managed and distribution targets. A valid unselected package-only target
+does not activate its provider, scanner, evidence receiver or publication in
+managed workflows. Repository-wide validation still rejects broken metadata.
 
 The optional source repository locator is public provenance and label data, not
 an authentication channel. Rush Delivery accepts absolute Git, HTTP(S), or SSH
@@ -431,7 +448,7 @@ ignored findings. A malformed report has no trustworthy totals.
 
 With one High and one Unknown, the default policy of the canonical example
 reports `critical=0 high=1 medium=0 low=0 negligible=0 unknown=1 fail_on=high,critical on_unknown=block`.
-No selected image is published or signed. See the [private evidence procedure](upgrade-v0.10.2.md)
+No selected image is published or signed. See the [private evidence procedure](upgrade-v0.11.0.md)
 before running a live standalone Package command. The first-party workflow
 launcher and Action supply a private destination automatically.
 
@@ -454,7 +471,8 @@ in adjacent comments or a governed external record. The canonical example is
 
 The Grype executable is immutable, but its vulnerability database is not. The
 container uses a cache keyed by the Grype version and may check/download
-network-supplied database data. Findings can change between otherwise identical
+network-supplied database data. Cache access is serialized across concurrent
+Grype scans to avoid concurrent database replacement. Findings can change between otherwise identical
 runs as feeds and mappings change. Production runners need outbound access to
 the database service or a deliberately governed cache/mirror, sufficient
 download time, and monitoring for freshness. Database unavailability, stale-age
@@ -479,7 +497,7 @@ also rejects the batch. Counters describe the validated report, not a bypass.
 
 Include these engine images in the registry allowlist or internal mirror.
 Private receiver builds do not need a compiler on the host. See the
-[recovery walkthrough](upgrade-v0.10.2.md) for both supported Package flows.
+[recovery walkthrough](upgrade-v0.11.0.md) for both supported Package flows.
 
 Signing, challenge signing, and both attestations use
 `--use-signing-config=false` to pin the explicit offline key flow and
@@ -575,10 +593,16 @@ target-contained evidence paths, and hashes local evidence before the first live
 deploy wave. A live Deploy rejects a planned OCI artifact. It performs no
 registry query and no Cosign operation.
 
+For package-only images, use an independent consumer verification step with
+the expected digest, trusted verification key, signed SPDX and signed SLSA.
+Package-only images are ineligible for managed Deploy even with a valid
+published bundle. The [distribution checklist](tutorial/oci-application-images/09-package-only-images.md#verify-and-distribute)
+explains which data customers should receive and which evidence stays private.
+
 ## Manifest Examples
 
 The exact schema is
-[`package-manifest.schema.json`](../schemas/v0.10.2/package-manifest.schema.json).
+[`package-manifest.schema.json`](../schemas/v0.11.0/package-manifest.schema.json).
 All hashes below are synthetic but full length.
 
 ### Legacy filesystem-only manifest
@@ -724,7 +748,7 @@ A planned OCI dry-run result has `artifactImage` and `artifactKind` but omits
 
 Before the first live publication:
 
-- Pin the Action/module and editor schemas to `v0.10.2`.
+- Pin the Action/module and editor schemas to `v0.11.0`.
 - Validate metadata with `validate-metadata-contract`, then run provider-off and
   named-provider dry runs.
 - Use a trusted-TLS registry whose image, signature, and attestation behavior

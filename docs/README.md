@@ -1,5 +1,8 @@
 # Rush Delivery Documentation
 
+These docs track v0.11.0. If you're viewing a candidate preview before
+publication, use v0.10.2 in the version selector for production.
+
 Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
 extension surface for validation, packaging, deployment, caches, and toolchains.
@@ -22,7 +25,10 @@ extension surface for validation, packaging, deployment, caches, and toolchains.
   worktree data before Dagger uploads it, with tested inclusion and recovery.
 - [Project-owned Rush toolchain](rush-toolchain.md): safely add digest-pinned,
   checksummed executables to every Rush lifecycle.
+- [Upgrade to v0.11.0](upgrade-v0.11.0.md): upgrade from v0.10.0 or v0.10.2 and opt in to customer-distributed images.
 - [Upgrade to v0.10.2](upgrade-v0.10.2.md): target-based OCI recovery and isolated Action inputs.
+- [Package-only OCI images in a mixed repo](tutorial/oci-application-images/09-package-only-images.md):
+  ship a signed image without making it a managed service.
 - [Upgrade to v0.10.1](upgrade-v0.10.1.md): portable private recovery and large-report integrity.
 - [Upgrade to v0.10.0](upgrade-v0.10.0.md): Dagger alignment and unrated findings.
 - [Upgrade to v0.9.1](upgrade-v0.9.1.md): required patch for bounded local-copy
@@ -56,7 +62,7 @@ contract. These docs explain intent and usage; schemas define file shape.
 Published schemas are available from the documentation site:
 
 - `https://bootstraplaboratory.github.io/rush-delivery/schemas/<schema>.schema.json`
-- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/<schema>.schema.json`
+- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/<schema>.schema.json`
 
 Use exact versioned schema URLs in project metadata editor hints so older
 projects keep the schema contract they were written against. The root

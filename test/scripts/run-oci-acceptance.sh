@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+profile=managed
+if [[ $# == 1 && $1 == --package-only ]]; then
+	profile=package-only
+	umask 077
+elif (($#)); then
+	printf 'Usage: %s [--package-only]\n' "$0" >&2
+	exit 2
+fi
+
 OCI_ACCEPTANCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OCI_ACCEPTANCE_REPO_ROOT="$(cd -- "${OCI_ACCEPTANCE_DIR}/../.." && pwd)"
 OCI_ACCEPTANCE_LIB="${OCI_ACCEPTANCE_DIR}/lib/oci-acceptance.sh"
@@ -32,23 +41,39 @@ diagnostic_preparation_detail=none
 # shellcheck source=test/scripts/lib/oci-acceptance.sh
 source "${OCI_ACCEPTANCE_LIB}"
 
+package_registry() {
+	timeout --kill-after=10s 420s env GITHUB_TOKEN="${cleanup_github_token}" \
+		node "${OCI_ACCEPTANCE_DIR}/package-only-registry.mjs" "$@"
+}
+
+assert_package_has_no_deploy() {
+	if grep -Eq '\[deploy-release\] (wave |selected targets:|.*deploy tag)|accepted immutable image:' "$1"; then
+		printf 'Package unexpectedly entered managed Deploy.\n' >&2
+		return 1
+	fi
+}
+
 cleanup() {
 	local original_status=$?
 	local cleanup_failed=false
 
 	trap - EXIT
 
-	if [[ ${cleanup_registered} == true && -n ${cleanup_hook} ]]; then
+	if [[ ${cleanup_registered} == true && (-n ${cleanup_hook} || ${profile} == package-only) ]]; then
 		diagnostic_cleanup_state=pending
 		set +e
-		oci_acceptance_run_cleanup_hook \
-			"${cleanup_hook}" \
-			"${registry}" \
-			"${repository_prefix}" \
-			"${cleanup_package_suffixes}" \
-			"${cleanup_github_token}" \
-			"${username}" \
-			"${token}"
+		if [[ ${profile} == package-only ]]; then
+			package_registry recover
+		else
+			oci_acceptance_run_cleanup_hook \
+				"${cleanup_hook}" \
+				"${registry}" \
+				"${repository_prefix}" \
+				"${cleanup_package_suffixes}" \
+				"${cleanup_github_token}" \
+				"${username}" \
+				"${token}"
+		fi
 		local cleanup_hook_status=$?
 		set -e
 		if ((cleanup_hook_status != 0)); then
@@ -187,6 +212,22 @@ repository_prefix="${OCI_ACCEPTANCE_REPOSITORY_PREFIX-}"
 cleanup_hook="${OCI_ACCEPTANCE_CLEANUP_HOOK-}"
 retention_policy="${OCI_ACCEPTANCE_RETENTION_POLICY-}"
 github_project_mode=false
+
+if [[ ${profile} == package-only ]]; then
+	checkout_sha="$(git -C "${OCI_ACCEPTANCE_REPO_ROOT}" rev-parse HEAD)"
+	[[ -z ${registry}${repository_prefix}${cleanup_hook}${retention_policy}${namespace_record_path} &&
+		-z ${OCI_ACCEPTANCE_USERNAME-}${OCI_ACCEPTANCE_TOKEN-}${OCI_ACCEPTANCE_SIGNING_PASSWORD-} &&
+		-n ${GITHUB_ACTOR-} && -n ${GITHUB_TOKEN-} &&
+		${checkout_sha} == "${GITHUB_SHA-}" ]] || {
+		printf 'Package-only acceptance requires the exact project checkout and project-owned coordinates.\n' >&2
+		exit 2
+	}
+	repository_prefix="$(node "${OCI_ACCEPTANCE_DIR}/package-only-registry.mjs" prefix)"
+	registry=ghcr.io
+	github_project_mode=true
+	retention_policy=delete-complete-packages-on-exit
+	OCI_ACCEPTANCE_GIT_SHA="${GITHUB_SHA}"
+fi
 
 if [[ -z ${registry} ]]; then
 	if [[ ${GITHUB_REPOSITORY-} == BootstrapLaboratory/rush-delivery &&
@@ -348,6 +389,9 @@ tar \
 	--exclude='./node_modules' \
 	-C "${OCI_ACCEPTANCE_FIXTURE_SOURCE}" \
 	-cf - . | tar -C "${fixture}" -xf -
+if [[ ${profile} == package-only ]]; then
+	node "${OCI_ACCEPTANCE_DIR}/build-oci-v081-matrix-fixture.mjs" mixed-package-only-acceptance "${fixture}"
+fi
 oci_acceptance_rewrite_provider_coordinates \
 	"${fixture}/.dagger/application-images/providers.yaml" \
 	"${registry}" \
@@ -363,28 +407,59 @@ fi
 
 output_directory="${OCI_ACCEPTANCE_TEMP}/output"
 acceptance_log="${OCI_ACCEPTANCE_TEMP}/acceptance.log"
+if [[ ${profile} == package-only ]]; then
+	package_registry register
+fi
 cleanup_registered=true
 diagnostic_failure_class="product-contract"
 diagnostic_failure_stage="package-contract"
 diagnostic_mutation_state="not-started"
-if [[ -n ${cleanup_hook} ]]; then
+if [[ -n ${cleanup_hook} || ${profile} == package-only ]]; then
 	diagnostic_cleanup_state=pending
 fi
-set +e
-oci_acceptance_run_with_timeout \
-	"${mutation_timeout_seconds}" \
-	"${acceptance_log}" \
-	env DAGGER_NO_NAG=1 dagger --progress=logs call build-and-package-deploy-targets \
-	--repo="${fixture}" \
-	--ci-plan-file="${fixture}/ci/oci-plan.json" \
-	--git-sha="${OCI_ACCEPTANCE_GIT_SHA}" \
-	--source-repository-url="https://github.com/BootstrapLaboratory/rush-delivery.git" \
-	--dry-run=false \
-	--deploy-env-file="${deploy_env}" \
-	--application-image-provider=ghcr \
-	export --path="${output_directory}"
-acceptance_status=$?
-set -e
+if [[ ${profile} == package-only ]]; then
+	private_evidence="${OCI_ACCEPTANCE_TEMP}/private-evidence"
+	mkdir -m 700 "${private_evidence}"
+	package_live() {
+		local entry="$1" selection="$2" destination="$3"
+		# Expand the socket inside the launcher's private receiver lifetime.
+		# shellcheck disable=SC2016
+		oci_acceptance_run_with_timeout "${mutation_timeout_seconds}" "${acceptance_log}" \
+			env DAGGER_NO_NAG=1 NO_COLOR=1 RUSH_DELIVERY_EVIDENCE_ROOT="${private_evidence}" \
+			"${OCI_ACCEPTANCE_REPO_ROOT}/github-action/rush-delivery-local" --with-scan-evidence "${fixture}" \
+			bash -c 'exec dagger --progress=logs call "$1" "$2" --repo="$3" --git-sha="$4" --deploy-env-file="$5" --source-repository-url=https://github.com/BootstrapLaboratory/rush-delivery.git --dry-run=false --application-image-provider=ghcr --scan-evidence-socket="$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" export --path="$6"' \
+			bash "${entry}" "${selection}" "${fixture}" "${OCI_ACCEPTANCE_GIT_SHA}" "${deploy_env}" "${destination}"
+	}
+	managed_output="${OCI_ACCEPTANCE_TEMP}/managed-output"
+	acceptance_status=0
+	# package_live returns the single bounded command's exit status.
+	# shellcheck disable=SC2310
+	package_live build-and-package-deploy-targets "--ci-plan-file=${fixture}/ci/oci-plan.json" "${managed_output}" || acceptance_status=$?
+	if ((acceptance_status == 0)); then
+		diagnostic_mutation_state=started
+		assert_protected_capture "${acceptance_log}" "${protected_values_file}" "${docker_config}"
+		assert_package_has_no_deploy "${acceptance_log}"
+		package_registry managed "${managed_output}" "${OCI_ACCEPTANCE_TEMP}"
+		# shellcheck disable=SC2310
+		package_live build-and-package-oci-artifacts '--targets-json=["control-plane-api"]' "${output_directory}" || acceptance_status=$?
+	fi
+else
+	set +e
+	oci_acceptance_run_with_timeout \
+		"${mutation_timeout_seconds}" \
+		"${acceptance_log}" \
+		env DAGGER_NO_NAG=1 dagger --progress=logs call build-and-package-deploy-targets \
+		--repo="${fixture}" \
+		--ci-plan-file="${fixture}/ci/oci-plan.json" \
+		--git-sha="${OCI_ACCEPTANCE_GIT_SHA}" \
+		--source-repository-url="https://github.com/BootstrapLaboratory/rush-delivery.git" \
+		--dry-run=false \
+		--deploy-env-file="${deploy_env}" \
+		--application-image-provider=ghcr \
+		export --path="${output_directory}"
+	acceptance_status=$?
+	set -e
+fi
 
 diagnostic_failure_stage="$(
 	oci_acceptance_classify_failure_stage "${acceptance_log}"
@@ -394,6 +469,9 @@ diagnostic_mutation_state="$(
 		"${acceptance_log}" "${acceptance_status}" \
 		"${diagnostic_failure_stage}"
 )"
+if [[ ${profile} == package-only && -f ${OCI_ACCEPTANCE_TEMP}/managed.inventory.json ]]; then
+	diagnostic_mutation_state=started
+fi
 
 assert_protected_capture \
 	"${acceptance_log}" "${protected_values_file}" "${docker_config}"
@@ -425,6 +503,12 @@ if ((acceptance_status != 0)); then
 fi
 
 diagnostic_mutation_state=completed
+if [[ ${profile} == package-only ]]; then
+	diagnostic_failure_class="verification-contract"
+	diagnostic_failure_stage="bundle-verification"
+	assert_package_has_no_deploy "${acceptance_log}"
+	package_registry customer "${output_directory}" "${OCI_ACCEPTANCE_TEMP}"
+fi
 
 diagnostic_failure_class="verification-contract"
 diagnostic_failure_stage="bundle-verification"
@@ -483,11 +567,21 @@ cosign_verification_log="${OCI_ACCEPTANCE_TEMP}/cosign-verification.log"
 auth_arg="$(oci_acceptance_shell_literal "file://${docker_config}")"
 pubkey_arg="$(oci_acceptance_shell_literal "file://${key_directory}/cosign.pub")"
 verify_published_evidence() {
+	local base="container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret ${auth_arg}) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret ${pubkey_arg}) --mode=256 --owner=65532:65532"
+	local readback="sync" spdx_output="" slsa_output=""
+	if [[ ${profile} == package-only ]]; then
+		local destination
+		destination="$(oci_acceptance_shell_literal "${OCI_ACCEPTANCE_TEMP}/claims")"
+		readback="directory /tmp | filter --include=spdx,slsa | export ${destination}"
+		spdx_output="--redirect-stdout=/tmp/spdx "
+		slsa_output="--redirect-stdout=/tmp/slsa "
+	fi
+	local verified="${base} | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec ${spdx_output}--args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec ${slsa_output}--args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference}"
 	oci_acceptance_run_with_timeout \
 		"${read_timeout_seconds}" \
 		"${cosign_verification_log}" \
 		env DAGGER_NO_NAG=1 dagger --silent -c \
-		"container | from ${OCI_ACCEPTANCE_COSIGN_IMAGE} | with-env-variable DOCKER_CONFIG /home/nonroot/.docker | with-mounted-secret /home/nonroot/.docker/config.json \$(secret ${auth_arg}) --mode=256 --owner=65532:65532 | with-mounted-secret /keys/cosign.pub \$(secret ${pubkey_arg}) --mode=256 --owner=65532:65532 | with-exec --args=/ko-app/cosign,verify,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,spdxjson,${published_reference} | with-exec --args=/ko-app/cosign,verify-attestation,--new-bundle-format=false,--key,/keys/cosign.pub,--insecure-ignore-tlog,--type,slsaprovenance1,${published_reference} | sync"
+		"${verified} | ${readback}"
 }
 
 set +e
@@ -582,6 +676,17 @@ oci_acceptance_verify_before_deploy \
 
 deploy_result="${OCI_ACCEPTANCE_TEMP}/deploy-result.json"
 deploy_log="${OCI_ACCEPTANCE_TEMP}/deploy.log"
+if [[ ${profile} == package-only ]]; then
+	oci_acceptance_verify_before_deploy --package-only-controls "${output_directory}" "${OCI_ACCEPTANCE_TEMP}/claims" "${image_tarball}"
+	diagnostic_failure_class=deploy-contract
+	diagnostic_failure_stage=deploy
+	NO_COLOR=1 bash "${OCI_ACCEPTANCE_DIR}/assert-package-only-deploy-refusal.sh" \
+		"${OCI_ACCEPTANCE_REPO_ROOT}" "${output_directory}" "${OCI_ACCEPTANCE_GIT_SHA}" control-plane-api "${deploy_log}"
+	assert_protected_capture "${deploy_log}" "${protected_values_file}" "${docker_config}"
+	package_registry unchanged "${output_directory}" "${OCI_ACCEPTANCE_TEMP}"
+	printf 'Package-only acceptance passed; published handoff is ineligible for managed Deploy.\n'
+	exit 0
+fi
 set +e
 # Expansion belongs to the nested Bash process.
 # shellcheck disable=SC2016

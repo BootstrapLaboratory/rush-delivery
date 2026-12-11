@@ -73,6 +73,33 @@ export type MetadataContractValidationResult = {
   validation_targets: string[];
 };
 
+// Only derive eligibility from a successful full metadata validation.
+export function validatedTargetInventory(
+  result: MetadataContractValidationResult,
+): { managed: ReadonlySet<string>; packageOnly: ReadonlySet<string> } {
+  const managed = new Set(result.deploy_targets);
+  return {
+    managed,
+    packageOnly: new Set(
+      result.package_targets.filter((target) => !managed.has(target)),
+    ),
+  };
+}
+
+export function assertManagedTargetSelection(
+  result: MetadataContractValidationResult,
+  targets: readonly string[],
+): void {
+  const { managed } = validatedTargetInventory(result);
+  for (const target of targets) {
+    if (!managed.has(target)) {
+      throw new Error(
+        `CI plan deploy_targets must select only managed targets in services mesh; ${JSON.stringify(target)} is not one.`,
+      );
+    }
+  }
+}
+
 export type MetadataContractValidationOptions = {
   require_application_image_provider_metadata?: boolean;
   require_deploy_metadata?: boolean;
@@ -632,7 +659,7 @@ async function validatePackageTarget(
   rushProjects: Map<string, RushProjectDefinition>,
   issues: string[],
   protectedCredentials: ProtectedApplicationImageCredential[],
-): Promise<void> {
+): Promise<PackageTargetDefinition | undefined> {
   const packagePath = packageTargetDefinitionPath(target);
 
   if (
@@ -679,6 +706,7 @@ async function validatePackageTarget(
       protectedCredentials,
     ).map(formatApplicationImageCredentialProjectionIssue),
   );
+  return definition;
 }
 
 async function validateValidationTarget(
@@ -726,6 +754,33 @@ function validateNoOrphanTargets(
     if (!meshTargetSet.has(target)) {
       issues.push(
         `${targetKind} metadata "${directoryPath}/${target}.yaml" is not referenced by services mesh.`,
+      );
+    }
+  }
+}
+
+function validatePackageImageCollisions(
+  packageTargets: ReadonlyMap<string, PackageTargetDefinition>,
+  issues: string[],
+): void {
+  const byImage = new Map<
+    string,
+    { targets: string[]; hasPackageOnly: boolean }
+  >();
+  for (const [target, definition] of packageTargets) {
+    if (definition.artifact.kind !== "oci_image") {
+      continue;
+    }
+    const image = definition.artifact.image;
+    const group = byImage.get(image) ?? { targets: [], hasPackageOnly: false };
+    group.targets.push(target);
+    group.hasPackageOnly ||= definition.delivery === "package_only";
+    byImage.set(image, group);
+  }
+  for (const [image, group] of byImage) {
+    if (group.hasPackageOnly && group.targets.length > 1) {
+      issues.push(
+        `OCI image path "${image}" is shared by Package targets ${group.targets.map((target) => JSON.stringify(target)).join(", ")}. A package-only target must have a distinct image path.`,
       );
     }
   }
@@ -858,32 +913,67 @@ export async function validateMetadataContractRepository(
     deployTargets,
     issues,
   );
+
+  const packageTargets = [
+    ...new Set([...deployTargets, ...packageMetadataTargets]),
+  ].sort();
+  const [, definitions] = await Promise.all([
+    Promise.all(
+      deployTargets.map((target) =>
+        validateDeployTarget(
+          repository,
+          target,
+          rushProjects,
+          issues,
+          protectedApplicationImageCredentials,
+        ),
+      ),
+    ),
+    Promise.all(
+      packageTargets.map((target) =>
+        validatePackageTarget(
+          repository,
+          target,
+          rushProjects,
+          issues,
+          protectedApplicationImageCredentials,
+        ),
+      ),
+    ),
+  ]);
+  const managed = new Set(deployTargets);
+  const deployFiles = new Set(deployMetadataTargets);
+  const packageOnly = new Set<string>();
+  const orderedDefinitions = new Map<string, PackageTargetDefinition>();
+  for (const [index, target] of packageTargets.entries()) {
+    const definition = definitions[index];
+    if (definition === undefined) {
+      continue;
+    }
+    orderedDefinitions.set(target, definition);
+    if (definition.delivery !== "package_only") {
+      continue;
+    }
+    packageOnly.add(target);
+    if (managed.has(target)) {
+      issues.push(
+        `Package-only target "${target}" must not be listed in services mesh.`,
+      );
+    }
+    if (deployFiles.has(target)) {
+      issues.push(
+        `Package-only target "${target}" must not have Deploy target metadata.`,
+      );
+    }
+  }
   validateNoOrphanTargets(
     "Package target",
     packageTargetsDirectory,
-    packageMetadataTargets,
+    packageMetadataTargets.filter((target) => !packageOnly.has(target)),
     deployTargets,
     issues,
   );
-
-  await Promise.all(
-    deployTargets.flatMap((target) => [
-      validateDeployTarget(
-        repository,
-        target,
-        rushProjects,
-        issues,
-        protectedApplicationImageCredentials,
-      ),
-      validatePackageTarget(
-        repository,
-        target,
-        rushProjects,
-        issues,
-        protectedApplicationImageCredentials,
-      ),
-    ]),
-  );
+  validatePackageImageCollisions(orderedDefinitions, issues);
   await Promise.all(
     validationTargets.map((target) =>
       validateValidationTarget(repository, target, rushProjects, issues),

@@ -8,6 +8,43 @@ permissions:
   packages: write
 
 jobs:
+  package-only-live:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'BootstrapLaboratory/rush-delivery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.15.0
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: v0.21.12
+      - name: Run isolated mixed-repository acceptance
+        id: mixed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OCI_ACCEPTANCE_DIAGNOSTIC_PATH: ${{ runner.temp }}/rush-delivery-oci-acceptance-diagnostic.txt
+        run: bash test/scripts/run-oci-acceptance.sh --package-only
+      - name: Recover both fixed packages and verify zero remaining
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: timeout --kill-after=10s 300s node test/scripts/package-only-registry.mjs recover
+      - name: Preserve only controlled mixed-repository diagnostics
+        if: ${{ always() && steps.mixed.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-only-acceptance-status
+          path: |
+            ${{ runner.temp }}/rush-delivery-oci-acceptance-diagnostic.txt
+            ${{ runner.temp }}/rush-delivery-package-only-namespace.txt
+          if-no-files-found: error
+          retention-days: 7
+
   live-oci:
     runs-on: ubuntu-latest
     timeout-minutes: 120

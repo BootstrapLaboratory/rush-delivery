@@ -1,5 +1,9 @@
 # Rush Delivery
 
+> The examples below target v0.11.0. If you're viewing a candidate before
+> publication, keep production pins on v0.10.2 and use its
+> [tagged documentation](https://github.com/BootstrapLaboratory/rush-delivery/tree/v0.10.2/docs).
+
 Rush Delivery is a Dagger module and GitHub Action for Rush-based release
 workflows. It owns the release path from source acquisition through detect,
 validate, build, package, package release, and deploy while keeping
@@ -51,7 +55,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.10.2
+      - uses: BootstrapLaboratory/rush-delivery@v0.11.0
         with:
           entrypoint: validate
           toolchain-image-provider: github
@@ -80,7 +84,7 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Rush Delivery
-        uses: BootstrapLaboratory/rush-delivery@v0.10.2
+        uses: BootstrapLaboratory/rush-delivery@v0.11.0
         with:
           dry-run: "false"
           environment: prod
@@ -110,7 +114,7 @@ source SHA; Rush package release pushes its generated version commit to the
 metadata `target_branch`.
 
 ```yaml
-- uses: BootstrapLaboratory/rush-delivery@v0.10.2
+- uses: BootstrapLaboratory/rush-delivery@v0.11.0
   with:
     dry-run: "false"
     release-targets-json: '["npm"]'
@@ -150,7 +154,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.10.2
+      - uses: BootstrapLaboratory/rush-delivery@v0.11.0
         with:
           entrypoint: release-packages
           dry-run: "false"
@@ -172,7 +176,7 @@ This mode clones the target repository inside Dagger, so the CI runner does not
 need to mount the repository into the module.
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.2
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.11.0
 RUNTIME_FILES_DIR="${RUNNER_TEMP}/rush-delivery-runtime-files"
 WORKFLOW_ENV_FILE="${RUNNER_TEMP}/dagger-workflow.env"
 DEPLOY_ENV_FILE="${RUNNER_TEMP}/dagger-deploy.env"
@@ -240,7 +244,7 @@ your latest changes.
 
 ```sh
 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.10.2 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
   --repo=. \
   -- \
   workflow \
@@ -305,12 +309,14 @@ preparation pass is not a substitute for these release checks.
 - [Provider adapters](docs/providers.md)
 - [Bounded local-copy imports](docs/local-copy-source-imports.md)
 - [Project-owned Rush toolchain](docs/rush-toolchain.md)
+- [Upgrade to v0.11.0](docs/upgrade-v0.11.0.md)
 - [Upgrade to v0.10.2](docs/upgrade-v0.10.2.md)
 - [Upgrade to v0.10.1](docs/upgrade-v0.10.1.md)
 - [Upgrade to v0.10.0](docs/upgrade-v0.10.0.md)
 - [Upgrade to v0.9.1](docs/upgrade-v0.9.1.md)
 - [Upgrade to v0.9.0](docs/upgrade-v0.9.0.md)
 - [OCI application images tutorial](docs/tutorial/oci-application-images/README.md)
+- [Package-only OCI images in a mixed repo](docs/tutorial/oci-application-images/09-package-only-images.md)
 - [OCI application images](docs/oci-application-images.md)
 - [OCI registry recipes](docs/oci-registry-recipes.md)
 - [OCI application image troubleshooting](docs/oci-application-image-troubleshooting.md)

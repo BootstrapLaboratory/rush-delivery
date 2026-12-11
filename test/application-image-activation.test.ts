@@ -271,6 +271,47 @@ test("named OCI dry run loads metadata but never requests credential values", as
   ]);
 });
 
+test("only approved package-only targets skip Deploy metadata; their Build projections remain protected", async () => {
+  const { reads, repo } = fakeRepo(["managed"]);
+  const options = {
+    applicationImageProvider: "release",
+    dryRun: true,
+    packageOnlyTargets: new Set(["customer"]),
+  };
+  await activateApplicationImageProvider(
+    repo,
+    [ociTarget("customer"), ociTarget("managed")],
+    options,
+  );
+  assert.deepEqual(reads, [
+    ".dagger/application-images/providers.yaml",
+    ".dagger/deploy/targets/managed.yaml",
+  ]);
+  await assert.rejects(
+    () =>
+      activateApplicationImageProvider(
+        repo,
+        [
+          ociTarget("customer", {
+            ...emptyBuild(),
+            pass_env: ["STAGING_TOKEN"],
+          }),
+        ],
+        options,
+      ),
+    /provider "staging".+STAGING_TOKEN.+package target "customer"/s,
+  );
+  await assert.rejects(
+    () =>
+      activateApplicationImageProvider(
+        repo,
+        [ociTarget("missing-managed")],
+        options,
+      ),
+    /deploy\/targets\/missing-managed.yaml/,
+  );
+});
+
 test("named OCI dry run resolves only selected public coordinates before Build", async () => {
   const { reads, repo } = fakeRepo(["api"]);
   const originalFile = repo.file.bind(repo);

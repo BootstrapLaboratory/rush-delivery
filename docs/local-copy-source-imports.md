@@ -1,6 +1,6 @@
 # Bounded Local-Copy Source Imports
 
-Rush Delivery `v0.10.2` applies local-copy exclusions before Dagger traverses and
+Rush Delivery `v0.11.0` applies local-copy exclusions before Dagger traverses and
 uploads the repository. Use the bundled `rush-delivery-local` launcher for
 unpushed worktrees and use Git source mode in CI whenever the source already
 exists at a remote commit.
@@ -15,12 +15,15 @@ POSIX file tools. It does not require Node.js, `jq`, a project install, or GNU
 On a live rejection the launcher can use host Node if present, or build its
 embedded receiver using the configured Dagger engine. The latter requires
 the pinned compiler image in the [engine allowlist](oci-application-images.md#tool-and-cosign-mode),
-not a host toolchain. See the [recovery procedure](upgrade-v0.10.2.md).
+not a host toolchain. See the [recovery procedure](upgrade-v0.11.0.md).
+
+Use this download once v0.11.0 and its release asset are published; for
+candidate testing use the launcher from the exact candidate checkout.
 
 ```sh
 curl --fail --location \
   --output rush-delivery-local \
-  https://github.com/BootstrapLaboratory/rush-delivery/releases/download/v0.10.2/rush-delivery-local
+  https://github.com/BootstrapLaboratory/rush-delivery/releases/download/v0.11.0/rush-delivery-local
 printf '%s  %s\n' \
   '778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0' \
   rush-delivery-local | sha256sum --check --strict
@@ -31,7 +34,7 @@ Keep the launcher and module on the same release:
 
 ```sh
 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.10.2 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
   --repo=. \
   -- \
   workflow \
@@ -118,7 +121,7 @@ default:
   with:
     fetch-depth: 0
 
-- uses: BootstrapLaboratory/rush-delivery@v0.10.2
+- uses: BootstrapLaboratory/rush-delivery@v0.11.0
   with:
     source-mode: local_copy
     repo: .
@@ -174,7 +177,7 @@ Run once with plain progress and inspect the first source operation:
 
 ```sh
 DAGGER_NO_NAG=1 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.10.2 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
   --repo=. \
   -- validate \
   --git-sha="$(git rev-parse HEAD)" \

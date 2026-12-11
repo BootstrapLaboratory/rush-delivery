@@ -37,6 +37,8 @@ export type ActivateApplicationImageProviderOptions = {
   hostEnv?: Record<string, string>;
   npmReleaseDefinition?: NpmReleaseDefinition;
   protectedEnvironmentNames?: string[];
+  /** Eligible names from validated source; never inferred from missing Deploy files. */
+  packageOnlyTargets?: ReadonlySet<string>;
 };
 
 export async function activateApplicationImageProvider(
@@ -81,10 +83,12 @@ export async function activateApplicationImageProvider(
   const protectedCredentials =
     collectApplicationImageCredentialNames(providers);
   const deployDefinitions = await Promise.all(
-    packageTargets.map(async ({ target }) => ({
-      definition: await loadDeployTargetDefinition(repo, target),
-      target,
-    })),
+    packageTargets
+      .filter(({ target }) => !options.packageOnlyTargets?.has(target))
+      .map(async ({ target }) => ({
+        definition: await loadDeployTargetDefinition(repo, target),
+        target,
+      })),
   );
   const projectionIssues = [
     ...packageTargets.flatMap(({ definition, target }) =>

@@ -8,6 +8,16 @@ export function isSafeApplicationImageTarget(target: string): boolean {
   );
 }
 
+export function isSelectablePackageOnlyTarget(target: string): boolean {
+  return (
+    isSafeApplicationImageTarget(target) &&
+    target === target.trim() &&
+    !target.startsWith("-") &&
+    target !== "prototype" &&
+    !Object.hasOwn(Object.prototype, target)
+  );
+}
+
 export function assertSafeApplicationImageTarget(target: string): void {
   if (!isSafeApplicationImageTarget(target)) {
     throw new Error(

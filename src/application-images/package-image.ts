@@ -1,4 +1,5 @@
 import {
+  CacheSharingMode,
   dag,
   ReturnType as DaggerReturnType,
   type Container,
@@ -202,8 +203,10 @@ async function scanImage(
     .withFile("/input/image.tar", imageTarball)
     .withDirectory("/output", dag.directory())
     .withMountedCache(
-      "/root/.cache/grype",
+      // The pinned Grype image sets HOME=/; its default DB lives here.
+      "/.cache/grype",
       dag.cacheVolume(`rush-delivery-grype-${GRYPE_VERSION}`),
+      { sharing: CacheSharingMode.Locked },
     );
 
   container = withFreshExecutionCache(container, "grype-scan");
@@ -244,7 +247,7 @@ function formatProvenance(
     {
       buildDefinition: {
         buildType:
-          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.2",
+          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.11.0",
         externalParameters: {
           context: prepared.context,
           dockerfile: prepared.dockerfile,
@@ -265,7 +268,7 @@ function formatProvenance(
       },
       runDetails: {
         builder: {
-          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.2",
+          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.11.0",
         },
         metadata: {
           invocationId: `${prepared.target}:${prepared.gitSha}:${imageDigest}`,

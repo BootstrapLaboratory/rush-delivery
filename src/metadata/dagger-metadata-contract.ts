@@ -1,6 +1,8 @@
-import { Directory, ExistsType, FileType } from "@dagger.io/dagger";
+import { Directory, ExistsType, type File, FileType } from "@dagger.io/dagger";
 
+import { parseCiPlan } from "../ci-plan/parse-ci-plan.ts";
 import {
+  assertManagedTargetSelection,
   type MetadataContractRepository,
   type MetadataContractValidationOptions,
   type MetadataContractValidationResult,
@@ -62,4 +64,17 @@ export async function assertMetadataContract(
   options: MetadataContractValidationOptions = {},
 ): Promise<void> {
   await validateMetadataContract(repo, options);
+}
+
+export async function assertManagedCiPlan(
+  repo: Directory,
+  ciPlanFile: File,
+): Promise<void> {
+  const result = await validateMetadataContract(repo, {
+    validate_application_image_provider_metadata: false,
+  });
+  assertManagedTargetSelection(
+    result,
+    parseCiPlan(await ciPlanFile.contents()).deploy_targets,
+  );
 }

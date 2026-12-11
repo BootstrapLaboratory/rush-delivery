@@ -10,13 +10,13 @@ the result of `sha256sum github-action/rush-delivery-local` under that key.
 Keep existing versioned hashes and the install instructions for the
 [released launcher](../docs/local-copy-source-imports.md) unchanged.
 
-In v0.10.2, the launcher and Action consult the workflow's
+In v0.11.0, the launcher and Action consult the workflow's
 target selection before starting automatic private scan recovery. A live
 filesystem-only run with a globally named OCI provider does not need an
 evidence directory or receiver. If the selection changes to live OCI after
 the probe, the workflow stops before packaging instead of proceeding without
 the required socket. Rerun against the intended source and deploy tags. Pin the
-launcher and module to the same release; see the [upgrade guide](../docs/upgrade-v0.10.2.md).
+launcher and module to the same release; see the [upgrade guide](../docs/upgrade-v0.11.0.md).
 
 Prefer typed inputs. When using the trusted `extra-args` escape hatch, pass
 only additional flags and side-effect-free values: the probe and the real

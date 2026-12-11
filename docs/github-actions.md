@@ -28,7 +28,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.10.2
+      - uses: BootstrapLaboratory/rush-delivery@v0.11.0
         with:
           entrypoint: validate
           toolchain-image-provider: github
@@ -52,7 +52,7 @@ steps:
     with:
       fetch-depth: 0
 
-  - uses: BootstrapLaboratory/rush-delivery@v0.10.2
+  - uses: BootstrapLaboratory/rush-delivery@v0.11.0
     with:
       entrypoint: validate
       repo: .
@@ -86,7 +86,7 @@ steps:
       service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
   - name: Rush Delivery
-    uses: BootstrapLaboratory/rush-delivery@v0.10.2
+    uses: BootstrapLaboratory/rush-delivery@v0.11.0
     with:
       force-targets-json: ${{ inputs.force_targets_json || '[]' }}
       deploy-tag-prefix: ${{ env.DEPLOY_TAG_PREFIX }}
@@ -218,7 +218,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.10.2
+      - uses: BootstrapLaboratory/rush-delivery@v0.11.0
         with:
           entrypoint: release-packages
           dry-run: "false"
@@ -300,7 +300,7 @@ The action mode does not replace raw Dagger usage. Local runs, other CI
 providers, and lower-level debugging can still call the module directly:
 
 ```sh
-dagger -m github.com/BootstrapLaboratory/rush-delivery@v0.10.2 call workflow \
+dagger -m github.com/BootstrapLaboratory/rush-delivery@v0.11.0 call workflow \
   --git-sha="$GITHUB_SHA" \
   --source-mode=git \
   --source-repository-url="$SOURCE_REPOSITORY_URL" \
@@ -318,9 +318,9 @@ A live workflow with a selected OCI target and an enabled provider retains rejec
 outside the checkout. Reference `steps.delivery.outputs.scan-evidence-dir`
 in an access-controlled recovery step with `if: failure()` (where
 `delivery` is the Action step ID). Do not publish this directory in a job
-summary or general artifact. See the [retention procedure](upgrade-v0.10.2.md).
+summary or general artifact. See the [retention procedure](upgrade-v0.11.0.md).
 
 Filesystem-only selections leave `scan-evidence-dir` empty. Prepared env
 files and default runtime files use a separate private `input-dir` outside
 local imports in both source-import policies. On persistent runners, remove
-that directory after its last trusted consumer. See [upgrade notes](upgrade-v0.10.2.md#what-changes-for-a-consumer).
+that directory after its last trusted consumer. See [upgrade notes](upgrade-v0.11.0.md#upgrade-existing-workflows-first).

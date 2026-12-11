@@ -5,6 +5,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  assertManagedTargetSelection,
+  formatMetadataContractValidationResult,
+  validatedTargetInventory,
   type MetadataContractRepository,
   validateMetadataContractRepository,
 } from "../src/metadata/metadata-contract.ts";
@@ -255,6 +258,195 @@ function releaseOnlyMetadataFiles(): Record<string, string> {
     }),
   };
 }
+
+function addOciPackage(
+  files: Record<string, string>,
+  target: string,
+  options: { packageOnly?: boolean; image?: string } = {},
+): string {
+  const projectFolder = `apps/${target}`;
+  const rush = JSON.parse(files["rush.json"]) as {
+    projects: { packageName: string; projectFolder: string }[];
+  };
+  if (!rush.projects.some((project) => project.packageName === target)) {
+    rush.projects.push({ packageName: target, projectFolder });
+    files["rush.json"] = JSON.stringify(rush);
+  }
+  files[`${projectFolder}/package.json`] = "{}";
+  files[`${projectFolder}/Dockerfile`] = "FROM scratch\n";
+  files[".dagger/application-images/grype.yaml"] = "ignore: []\n";
+  const metadataPath = `.dagger/package/targets/${target}.yaml`;
+  files[metadataPath] = [
+    `name: ${target}`,
+    ...(options.packageOnly ? ["delivery: package_only"] : []),
+    "artifact:",
+    "  kind: oci_image",
+    `  context: ${projectFolder}`,
+    `  dockerfile: ${projectFolder}/Dockerfile`,
+    `  image: ${options.image ?? target}`,
+    "  platform: linux/amd64",
+    "  scan:",
+    "    fail_on: [high, critical]",
+    "    ignore_file: .dagger/application-images/grype.yaml",
+    "",
+  ].join("\n");
+  return metadataPath;
+}
+
+function packageOnlyMetadataFiles() {
+  const files = validMetadataFiles();
+  const metadataPath = addOciPackage(files, "customer-image", {
+    packageOnly: true,
+  });
+  return { files, metadataPath };
+}
+
+test("validates a marked OCI package beside legacy targets without changing public result keys", async () => {
+  const { files } = packageOnlyMetadataFiles();
+  for (const options of [
+    {},
+    { validate_application_image_provider_metadata: false },
+  ]) {
+    const result = await validateMetadataContractRepository(
+      new MemoryMetadataRepository(files),
+      options,
+    );
+    assert.deepEqual(
+      JSON.parse(formatMetadataContractValidationResult(result)),
+      {
+        deploy_targets: ["server", "webapp"],
+        package_targets: ["customer-image", "server", "webapp"],
+        release_targets: ["npm"],
+        rush_projects: ["customer-image", "server", "webapp"],
+        validation_targets: ["server"],
+      },
+    );
+    assert.deepEqual(validatedTargetInventory(result), {
+      managed: new Set(["server", "webapp"]),
+      packageOnly: new Set(["customer-image"]),
+    });
+    assert.doesNotThrow(() => assertManagedTargetSelection(result, ["server"]));
+    assert.doesNotThrow(() => assertManagedTargetSelection(result, []));
+    for (const targets of [
+      ["customer-image"],
+      ["server", "customer-image"],
+      ["unknown"],
+    ]) {
+      assert.throws(
+        () => assertManagedTargetSelection(result, targets),
+        /only managed targets/,
+      );
+    }
+  }
+});
+
+test("refuses ambiguous or unmarked Package declarations and mesh edges to package-only targets", async () => {
+  const mesh = ".dagger/deploy/services-mesh.yaml";
+  for (const { mutate, error } of [
+    {
+      mutate: (files, file) => {
+        files[file] = files[file].replace("delivery: package_only\n", "");
+      },
+      error:
+        /Package target metadata ".+customer-image.yaml" is not referenced by services mesh/,
+    },
+    {
+      mutate: (files) => {
+        files[mesh] += "  customer-image:\n    deploy_after: []\n";
+      },
+      error:
+        /Package-only target "customer-image" must not be listed in services mesh/,
+    },
+    {
+      mutate: (files) => {
+        files[".dagger/deploy/targets/customer-image.yaml"] =
+          "name: customer-image\ndeploy_script: deploy/server.sh\n";
+      },
+      error:
+        /Package-only target "customer-image" must not have Deploy target metadata/,
+    },
+    {
+      mutate: (files) => {
+        files[mesh] = files[mesh].replace(
+          "deploy_after: []",
+          "deploy_after: [customer-image]",
+        );
+      },
+      error: /Unknown dependency "customer-image" referenced by "server"/,
+    },
+    {
+      mutate: (files, file) => {
+        files[file] = "name: [malformed\n";
+      },
+      error: /Package target "customer-image" metadata file .+ is invalid/,
+    },
+  ] satisfies Array<{
+    mutate: (files: Record<string, string>, file: string) => void;
+    error: RegExp;
+  }>) {
+    const { files, metadataPath } = packageOnlyMetadataFiles();
+    mutate(files, metadataPath);
+    await assert.rejects(
+      validateMetadataContractRepository(new MemoryMetadataRepository(files)),
+      error,
+    );
+  }
+});
+
+test("validates an unselected package-only target's Rush membership, paths and build environment", async () => {
+  const { files, metadataPath } = packageOnlyMetadataFiles();
+  files["rush.json"] = validMetadataFiles()["rush.json"];
+  files[metadataPath] = files[metadataPath].replace(
+    "name: customer-image",
+    "name: different-image",
+  );
+  files[metadataPath] += "build:\n  pass_env: [MISSING_DEFAULT]\n";
+  delete files["apps/customer-image/Dockerfile"];
+  delete files[".dagger/application-images/grype.yaml"];
+  await assert.rejects(
+    validateMetadataContractRepository(new MemoryMetadataRepository(files)),
+    (error: Error) => {
+      for (const issue of [
+        /must declare name "customer-image", got "different-image"/,
+        /Package target "customer-image" must match a Rush project packageName/,
+        /OCI dockerfile "apps\/customer-image\/Dockerfile" must exist/,
+        /OCI scan ignore_file ".dagger\/application-images\/grype.yaml" must exist/,
+        /build env "MISSING_DEFAULT" must have a dry_run_defaults value/,
+      ])
+        assert.match(error.message, issue);
+      return true;
+    },
+  );
+});
+
+test("rejects shared registry image paths whenever a package-only target participates", async () => {
+  const { files, metadataPath } = packageOnlyMetadataFiles();
+  addOciPackage(files, "server", { image: "team/shared" });
+  addOciPackage(files, "webapp", { image: "team/shared" });
+  const repository = new MemoryMetadataRepository(files);
+  // Two legacy managed targets are not newly rejected.
+  await validateMetadataContractRepository(repository);
+  const original = files[metadataPath];
+  files[metadataPath] = original.replace(
+    "image: customer-image",
+    "image: team/shared",
+  );
+  await assert.rejects(
+    validateMetadataContractRepository(repository, {
+      validate_application_image_provider_metadata: false,
+    }),
+    /OCI image path "team\/shared" is shared by Package targets "customer-image", "server", "webapp"/,
+  );
+  files[metadataPath] = original;
+  addOciPackage(files, "second-image", {
+    packageOnly: true,
+    image: "customer-image",
+  });
+  await assert.rejects(
+    validateMetadataContractRepository(repository),
+    /OCI image path "customer-image" is shared by Package targets "customer-image", "second-image"/,
+  );
+});
 
 test("validates the fixture repository metadata contract", async () => {
   const result = await validateMetadataContractRepository(
@@ -646,7 +838,7 @@ test("execution-scoped validation can skip an invalid unused application provide
 });
 
 test("repository-wide validation reports provider credential projections across metadata files", async () => {
-  const files = validMetadataFiles();
+  const { files, metadataPath } = packageOnlyMetadataFiles();
   files[".dagger/application-images/providers.yaml"] = [
     "providers:",
     "  release:",
@@ -660,6 +852,19 @@ test("repository-wide validation reports provider credential projections across 
     "    verification_key_env: RELEASE_VERIFICATION_KEY",
     "",
   ].join("\n");
+  files[metadataPath] += [
+    "build:",
+    "  pass_env: [RELEASE_TOKEN]",
+    "  dry_run_defaults:",
+    "    RELEASE_TOKEN: protected-build-default-sentinel",
+    "",
+  ].join("\n");
+  await validateMetadataContractRepository(
+    new MemoryMetadataRepository(files),
+    {
+      validate_application_image_provider_metadata: false,
+    },
+  );
   files[".dagger/package/targets/webapp.yaml"] = [
     "name: webapp",
     "build:",
@@ -695,6 +900,11 @@ test("repository-wide validation reports provider credential projections across 
       validateMetadataContractRepository(new MemoryMetadataRepository(files)),
     (error) => {
       assert.ok(error instanceof Error);
+      assert.match(
+        error.message,
+        /provider "release" credential field "token_env" protects environment variable "RELEASE_TOKEN".+package target "customer-image".+build.pass_env/,
+      );
+      assert.doesNotMatch(error.message, /protected-build-default-sentinel/);
       assert.match(
         error.message,
         /provider "release" credential field "username_env" protects environment variable "RELEASE_USERNAME".+package target "webapp".+build.pass_env/,

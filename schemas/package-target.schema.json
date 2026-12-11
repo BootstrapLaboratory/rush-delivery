@@ -27,6 +27,42 @@
           }
         }
       }
+    },
+    {
+      "if": { "required": ["delivery"] },
+      "then": {
+        "properties": {
+          "name": {
+            "not": {
+              "anyOf": [
+                { "pattern": "^-|\\s" },
+                {
+                  "enum": [
+                    "prototype",
+                    "constructor",
+                    "__defineGetter__",
+                    "__defineSetter__",
+                    "hasOwnProperty",
+                    "__lookupGetter__",
+                    "__lookupSetter__",
+                    "isPrototypeOf",
+                    "propertyIsEnumerable",
+                    "toString",
+                    "valueOf",
+                    "__proto__",
+                    "toLocaleString"
+                  ]
+                }
+              ]
+            }
+          },
+          "artifact": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "oci_image" } }
+          }
+        }
+      }
     }
   ],
   "properties": {
@@ -128,6 +164,10 @@
           "$ref": "#/$defs/envNameList"
         }
       }
+    },
+    "delivery": {
+      "description": "Explicitly restrict the OCI image to standalone packaging outside the managed services mesh.",
+      "const": "package_only"
     },
     "name": {
       "$ref": "#/$defs/nonEmptyString"

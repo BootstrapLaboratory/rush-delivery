@@ -11,7 +11,7 @@ import {
   resolvePackageBuildEnvironmentFromDefinitions,
   withBuildEnvironment,
 } from "./build-env.ts";
-import { buildRushBuildSteps } from "./rush-build-plan.ts";
+import { buildRushLifecycleSteps } from "../../rush/rush-command-plan.ts";
 
 const WORKDIR = "/workspace";
 
@@ -29,18 +29,34 @@ export async function buildDeployTargets(
   options: BuildDeployTargetsOptions = {},
 ): Promise<Directory> {
   const ciPlan = parseCiPlan(await ciPlanFile.contents());
+  return buildSelectedTargets(
+    repo,
+    ciPlan.deploy_targets,
+    deployEnvFile,
+    dryRun,
+    options,
+  );
+}
+
+export async function buildSelectedTargets(
+  repo: Directory,
+  targets: string[],
+  deployEnvFile: File | undefined,
+  dryRun: boolean,
+  options: BuildDeployTargetsOptions,
+): Promise<Directory> {
   const hostEnv =
     options.hostEnv ??
     (deployEnvFile ? parseDeployEnvFile(await deployEnvFile.contents()) : {});
 
   logSection("Rush build");
 
-  if (ciPlan.deploy_targets.length === 0) {
+  if (targets.length === 0) {
     console.log("[build] no deploy targets selected");
     return repo;
   }
 
-  console.log(`[build] Rush targets: ${ciPlan.deploy_targets.join(", ")}`);
+  console.log(`[build] Rush targets: ${targets.join(", ")}`);
 
   const buildEnvironmentOptions = {
     dryRun,
@@ -57,7 +73,7 @@ export async function buildDeployTargets(
       )
     : await resolvePackageBuildEnvironment(
         repo,
-        ciPlan.deploy_targets,
+        targets,
         hostEnv,
         buildEnvironmentOptions,
       );
@@ -75,7 +91,7 @@ export async function buildDeployTargets(
     buildEnv,
   );
 
-  for (const { command, args } of buildRushBuildSteps(ciPlan)) {
+  for (const { command, args } of buildRushLifecycleSteps(targets)) {
     console.log(`[build] Rush command: ${args[1]}`);
     container = container.withExec([command, ...args], {
       expand: false,

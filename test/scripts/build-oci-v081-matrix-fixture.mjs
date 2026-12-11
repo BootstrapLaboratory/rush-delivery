@@ -20,6 +20,11 @@ const supportedModes = new Set([
   "live-multi-target-preparation-failure",
   "live-multi-target-finalization-failure",
   "live-single-target",
+  "mixed-package-only-baseline",
+  "mixed-package-only-opt-in",
+  "mixed-package-only-acceptance",
+  "mixed-package-only-ordered",
+  "mixed-package-only-filesystem",
 ]);
 const syntheticRushProjectIntegrities = new Map([
   [
@@ -73,9 +78,12 @@ function sha256(contents) {
   return `sha256:${createHash("sha256").update(contents).digest("hex")}`;
 }
 
-async function writeCiPlan(targets) {
+async function writeCiPlan(
+  targets,
+  projectForTarget = () => "control-plane-api",
+) {
   const affectedProjects = Object.fromEntries(
-    targets.map((target) => [target, ["control-plane-api"]]),
+    targets.map((target) => [target, [projectForTarget(target)]]),
   );
   await writeFixtureFile(
     "ci/oci-plan.json",
@@ -309,6 +317,52 @@ async function buildLiveMultiTargetFixture(injectPreparationFailure) {
   }
   await writeServicesMesh(["control-plane-api", "matrix-worker"]);
   await writeCiPlan(["control-plane-api", "matrix-worker"]);
+}
+
+async function buildMixedPackageOnlyFixture(optIn, additionalTarget) {
+  const managed = "control-plane-api";
+  const distributionTargets = [
+    "matrix-worker",
+    ...(additionalTarget ? [additionalTarget] : []),
+  ];
+  const readFixtureFile = (file) =>
+    readFile(path.join(fixtureRoot, file), "utf8");
+
+  // Use the existing synthetic Rush project and its frozen lockfile entry.
+  await addSyntheticRushProjects(distributionTargets);
+  const project = JSON.parse(
+    await readFixtureFile(`apps/${managed}/package.json`),
+  );
+  for (const distribution of distributionTargets) {
+    await writeFixtureFile(
+      `apps/${distribution}/package.json`,
+      `${JSON.stringify({ ...project, name: distribution }, null, 2)}\n`,
+    );
+    for (const file of ["Dockerfile", "scripts/build.mjs"]) {
+      await writeFixtureFile(
+        `apps/${distribution}/${file}`,
+        await readFixtureFile(`apps/${managed}/${file}`),
+      );
+    }
+    await writeFixtureFile(
+      `apps/${distribution}/src/payload.txt`,
+      "Customer distribution image fixture.\n",
+    );
+
+    const packageYaml = (
+      await readFixtureFile(`.dagger/package/targets/${managed}.yaml`)
+    ).replaceAll(managed, distribution);
+    await writeFixtureFile(
+      `.dagger/package/targets/${distribution}.yaml`,
+      optIn
+        ? packageYaml.replace(
+            `name: ${distribution}\n`,
+            `name: ${distribution}\ndelivery: package_only\n`,
+          )
+        : packageYaml,
+    );
+  }
+  // Keep the managed mesh, Deploy metadata and CI plan byte-for-byte.
 }
 
 async function buildLiveFinalizationFailureFixture() {
@@ -571,6 +625,68 @@ switch (mode) {
   case "live-single-target":
     await removeFixturePath(".dagger/runtime");
     break;
+  case "mixed-package-only-baseline":
+    await buildMixedPackageOnlyFixture(false);
+    break;
+  case "mixed-package-only-opt-in":
+    await buildMixedPackageOnlyFixture(true);
+    break;
+  case "mixed-package-only-acceptance": {
+    // Keep the existing immutable-image verifier's exact subject. The worker
+    // is a real, independently built managed OCI project, not a dummy mesh row.
+    await buildMixedPackageOnlyFixture(false);
+    const target = ".dagger/package/targets/control-plane-api.yaml";
+    const yaml = await readFile(path.join(fixtureRoot, target), "utf8");
+    await writeFixtureFile(
+      target,
+      yaml.replace(
+        "name: control-plane-api\n",
+        "name: control-plane-api\ndelivery: package_only\n",
+      ),
+    );
+    const deploy = ".dagger/deploy/targets/control-plane-api.yaml";
+    await writeFixtureFile(
+      ".dagger/deploy/targets/matrix-worker.yaml",
+      (await readFile(path.join(fixtureRoot, deploy), "utf8")).replaceAll(
+        "control-plane-api",
+        "matrix-worker",
+      ),
+    );
+    await removeFixturePath(deploy);
+    const script = "deploy/consume-image.sh";
+    await writeFixtureFile(
+      script,
+      (await readFile(path.join(fixtureRoot, script), "utf8")).replaceAll(
+        "control-plane-api",
+        "matrix-worker",
+      ),
+      0o755,
+    );
+    await writeServicesMesh(["matrix-worker"]);
+    await writeCiPlan(["matrix-worker"], (target) => target);
+    break;
+  }
+  case "mixed-package-only-ordered":
+    await buildMixedPackageOnlyFixture(true, "matrix-later");
+    break;
+  case "mixed-package-only-filesystem": {
+    const providers = await readFile(
+      path.join(fixtureRoot, ".dagger/application-images/providers.yaml"),
+      "utf8",
+    );
+    const scanConfig = await readFile(
+      path.join(fixtureRoot, ".dagger/application-images/grype.yaml"),
+      "utf8",
+    );
+    await buildMixedPackageOnlyFixture(true);
+    await buildFilesystemFixture();
+    await writeFixtureFile(
+      ".dagger/application-images/providers.yaml",
+      providers,
+    );
+    await writeFixtureFile(".dagger/application-images/grype.yaml", scanConfig);
+    break;
+  }
 }
 
 // Fail early if fixture derivation accidentally removed the canonical Rush project.

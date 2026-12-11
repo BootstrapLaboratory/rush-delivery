@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const [outputDirectory, expectedGitSha] = process.argv.slice(2);
+const [outputDirectory, expectedGitSha, expectedTarget = "control-plane-api"] =
+  process.argv.slice(2);
 
 if (!outputDirectory || !expectedGitSha) {
   throw new Error(
-    "Usage: verify-oci-example-dry-run.mjs OUTPUT_DIRECTORY EXPECTED_GIT_SHA",
+    "Usage: verify-oci-example-dry-run.mjs OUTPUT_DIRECTORY EXPECTED_GIT_SHA [EXPECTED_TARGET]",
   );
 }
 
@@ -15,7 +16,7 @@ const manifest = JSON.parse(
     "utf8",
   ),
 );
-const artifact = manifest.artifacts?.["control-plane-api"];
+const artifact = manifest.artifacts?.[expectedTarget];
 
 if (manifest.schema_version !== "rush-delivery-package-manifest/v2") {
   throw new Error("Dry-run manifest does not use the v2 schema.");
@@ -26,7 +27,7 @@ if (Object.keys(manifest.artifacts ?? {}).length !== 1) {
 if (artifact?.kind !== "oci_image" || artifact.status !== "planned") {
   throw new Error("Dry-run artifact must be a planned OCI image.");
 }
-if (artifact.image !== "control-plane-api") {
+if (artifact.image !== expectedTarget) {
   throw new Error("Dry-run artifact image name does not match the example.");
 }
 if (artifact.source_revision !== expectedGitSha) {

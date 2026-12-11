@@ -7,7 +7,7 @@ on:
       target_ref:
         description: Released tag or immutable ref to verify.
         required: true
-        default: v0.10.2
+        default: v0.11.0
         type: string
       expected_commit:
         description: Expected full peeled commit SHA for target_ref.
@@ -28,6 +28,24 @@ env:
   RELEASE_SMOKE_VERIFY_ASSET: ${{ inputs.verify_release_asset }}
 
 jobs:
+  package-only-module:
+    name: ${{ inputs.target_ref }} / remote package-only module
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_SMOKE_REF }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.15.0
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: v0.21.12
+      - name: Verify the remote package-only handoff and managed Deploy refusal
+        run: bash test/scripts/run-package-only-release-smoke.sh
+
   private-recovery:
     name: ${{ inputs.target_ref }} / live private recovery
     runs-on: ubuntu-latest
