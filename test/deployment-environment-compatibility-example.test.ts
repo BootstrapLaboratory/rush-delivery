@@ -39,7 +39,7 @@ test("compatibility fragments satisfy root and versioned provider schemas", asyn
       `schemas/${schemaName}`,
       `schemas/v0.10.1/${schemaName}`,
       `schemas/v0.10.2/${schemaName}`,
-      `schemas/v0.11.0/${schemaName}`,
+      `schemas/v0.12.0/${schemaName}`,
     ]) {
       const validate = ajv.compile((await readJson(schemaPath)) as AnySchema);
       assert.equal(

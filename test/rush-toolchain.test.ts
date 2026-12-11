@@ -108,6 +108,65 @@ test("requires archive_path only for tar_gz and unique destinations", async () =
   );
 });
 
+test("keeps the v0.11.0 bootstrap image coordinates for both legacy toolchains", async () => {
+  const definition = parseRushToolchain(await readFile(fixturePath, "utf8"));
+  const bootstrap = [
+    "apt-get update",
+    "apt-get install -y ca-certificates git",
+  ];
+  for (const [toolchain, reference] of [
+    [
+      undefined,
+      "ghcr.io/owner/repo/rush-delivery-toolchains/rush-workflow:sha256-e48e6b882e3f3d14",
+    ],
+    [
+      definition,
+      "ghcr.io/owner/repo/rush-delivery-toolchains/rush-workflow:sha256-db55438df10a3f75",
+    ],
+  ] as const) {
+    const spec = rushToolchainImageSpec(
+      "node:24-bookworm-slim",
+      bootstrap,
+      toolchain,
+    );
+    assert.equal(
+      buildGithubToolchainImageReference({
+        repository: "owner/repo",
+        imageName: toolchainImageName(spec),
+        tag: toolchainImageTag(spec),
+      }).reference,
+      reference,
+    );
+  }
+});
+
+test("run_as is separate from the bootstrap image hash", async () => {
+  const legacy = parseRushToolchain(await readFile(fixturePath, "utf8"));
+  const optedIn = {
+    ...legacy,
+    version: "rush-delivery-rush-toolchain/v2" as const,
+    run_as: { uid: 1001, gid: 1002 },
+  };
+  const bootstrap = [
+    "apt-get update",
+    "apt-get install -y ca-certificates git",
+  ];
+  const baseline = rushToolchainImageSpec(
+    "node:24-bookworm-slim",
+    bootstrap,
+    legacy,
+  );
+  for (const identity of [optedIn.run_as, { uid: 65532, gid: 65532 }]) {
+    assert.deepEqual(
+      rushToolchainImageSpec("node:24-bookworm-slim", bootstrap, {
+        ...optedIn,
+        run_as: identity,
+      }),
+      baseline,
+    );
+  }
+});
+
 test("configured v2 specs hash every ordered project input while absence stays v1", async () => {
   const definition = parseRushToolchain(await readFile(fixturePath, "utf8"));
   const defaultSpec = rushToolchainImageSpec("node:24-bookworm-slim", [

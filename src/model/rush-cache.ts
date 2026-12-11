@@ -1,3 +1,5 @@
+import type { RushExecutionIdentity } from "./rush-toolchain.ts";
+
 export type RushCacheProvider = "off" | "github";
 
 export type RushCachePolicy = "lazy" | "pull-or-build";
@@ -7,15 +9,11 @@ export type RushCacheConfig = {
   version: string;
 };
 
-export type RushCacheSpec = {
-  paths: string[];
-  version: string;
+export type RushCacheSpec = RushCacheConfig & {
+  identity?: RushExecutionIdentity;
 };
 
-export type NormalizedRushCacheSpec = {
-  paths: string[];
-  version: string;
-};
+export type NormalizedRushCacheSpec = RushCacheSpec;
 
 export type RushCacheReference = {
   imagePath: string;
@@ -30,7 +28,6 @@ export type RushCacheResolution = {
   paths: string[];
   provider: RushCacheProvider;
   reference?: RushCacheReference;
-  restoreCommand?: string;
   spec: RushCacheSpec;
 };
 

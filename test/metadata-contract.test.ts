@@ -1,8 +1,10 @@
+import { Ajv2020 } from "ajv/dist/2020.js";
 import * as assert from "node:assert/strict";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 import {
   assertManagedTargetSelection,
@@ -15,6 +17,12 @@ import { buildDeploymentPlan } from "../src/planning/build-deployment-plan.ts";
 import { parseServicesMesh } from "../src/planning/parse-services-mesh.ts";
 import { buildPackageActionPlan } from "../src/stages/package-stage/package-action-plan.ts";
 import { parsePackageTarget } from "../src/stages/package-stage/parse-package-target.ts";
+import { rushToolchainPath } from "../src/rush-toolchain/metadata-paths.ts";
+import { parseRushToolchain } from "../src/rush-toolchain/parse.ts";
+import {
+  readOptionalRushToolchain,
+  rushExecutionPolicy,
+} from "../src/rush-toolchain/read.ts";
 
 class LocalMetadataRepository implements MetadataContractRepository {
   private readonly root: string;
@@ -480,6 +488,172 @@ test("accepts a complete framework metadata contract", async () => {
   assert.deepEqual(result.package_targets, ["server", "webapp"]);
   assert.deepEqual(result.release_targets, ["npm"]);
   assert.deepEqual(result.validation_targets, ["server"]);
+});
+
+test("Rush run_as schema, loader and repository validation agree", async () => {
+  const ajv = new Ajv2020();
+  const schema = ajv.compile(
+    JSON.parse(
+      await readFile(
+        path.join(testDirectory, "../schemas/rush-toolchain.schema.json"),
+        "utf8",
+      ),
+    ),
+  );
+  const released = ajv.compile(
+    JSON.parse(
+      await readFile(
+        path.join(
+          testDirectory,
+          "../schemas/v0.11.0/rush-toolchain.schema.json",
+        ),
+        "utf8",
+      ),
+    ),
+  );
+  const legacy = parseYaml(
+    await readFile(
+      path.join(testDirectory, "fixtures/rush-toolchain.yaml"),
+      "utf8",
+    ),
+  );
+  const download = legacy.downloads[0];
+  const v2 = parseYaml(
+    await readFile(
+      path.join(testDirectory, "fixtures/rush-toolchain-run-as.yaml"),
+      "utf8",
+    ),
+  );
+  const repository = (config?: unknown) =>
+    new MemoryMetadataRepository({
+      ...validMetadataFiles(),
+      ...(config === undefined
+        ? {}
+        : { [rushToolchainPath]: JSON.stringify(config) }),
+    });
+
+  const absent = repository();
+  await validateMetadataContractRepository(absent);
+  assert.equal(await readOptionalRushToolchain(absent), undefined);
+  assert.deepEqual(rushExecutionPolicy(undefined), { kind: "legacy" });
+  assert.equal(released(legacy), true);
+  assert.equal(released(v2), false);
+
+  for (const [label, config] of [
+    ["legacy", legacy],
+    ["no downloads, distinct IDs", v2],
+    ["one download", { ...v2, downloads: [download] }],
+    [
+      "16 downloads",
+      {
+        ...v2,
+        downloads: Array.from({ length: 16 }, (_, i) => ({
+          ...download,
+          destination: `/usr/local/bin/tool-${i}`,
+        })),
+      },
+    ],
+    [
+      "lower and upper ID bounds",
+      { ...v2, run_as: { uid: 1, gid: 2147483647 } },
+    ],
+    ["runtime-sized IDs", { ...v2, run_as: { uid: 65532, gid: 65532 } }],
+  ] as const) {
+    const repo = repository(config);
+    assert.equal(schema(config), true, label);
+    await validateMetadataContractRepository(repo);
+    const parsed = await readOptionalRushToolchain(repo);
+    assert.deepEqual(parsed, config, label);
+    assert.deepEqual(
+      rushExecutionPolicy(parsed),
+      config.version === v2.version
+        ? { kind: "non-root", identity: config.run_as }
+        : { kind: "legacy" },
+      label,
+    );
+  }
+
+  async function reject(config: unknown, label: string, schemaValid = false) {
+    const repo = repository(config);
+    assert.equal(
+      schema(JSON.parse(JSON.stringify(config))),
+      schemaValid,
+      label,
+    );
+    assert.throws(
+      () => parseRushToolchain(JSON.stringify(config)),
+      /Rush toolchain/,
+      label,
+    );
+    await assert.rejects(
+      readOptionalRushToolchain(repo),
+      /Rush toolchain/,
+      label,
+    );
+    await assert.rejects(
+      validateMetadataContractRepository(repo),
+      /Rush toolchain metadata file "\.dagger\/toolchains\/rush\.yaml" is invalid/,
+      label,
+    );
+  }
+
+  for (const [label, config] of [
+    ["v1 with run_as", { ...legacy, run_as: v2.run_as }],
+    ["v1 empty downloads", { ...legacy, downloads: [] }],
+    ["17 downloads", { ...v2, downloads: Array(17).fill(download) }],
+    ["bad checksum", { ...v2, downloads: [{ ...download, sha256: "wrong" }] }],
+    ["wrong platform", { ...v2, platform: "linux/arm64" }],
+    ["unpinned image", { ...v2, base_image: "node:24-bookworm-slim" }],
+    ["unknown version", { ...v2, version: "rush-delivery-rush-toolchain/v3" }],
+    ["unknown top-level key", { ...v2, user: "node" }],
+    ["unknown identity key", { ...v2, run_as: { ...v2.run_as, groups: [] } }],
+    ["non-mapping identity", { ...v2, run_as: [1001, 1002] }],
+    ["missing identity", { ...v2, run_as: undefined }],
+    ["missing downloads", { ...v2, downloads: undefined }],
+    ["null downloads", { ...v2, downloads: null }],
+    ["null identity", { ...v2, run_as: null }],
+  ] as const) {
+    await reject(config, label);
+  }
+  for (const field of ["uid", "gid"] as const) {
+    for (const value of [
+      undefined,
+      null,
+      0,
+      -1,
+      1.5,
+      2147483648,
+      true,
+      "1001",
+    ]) {
+      await reject(
+        { ...v2, run_as: { ...v2.run_as, [field]: value } },
+        `${field}: ${value}`,
+      );
+    }
+  }
+  // JSON Schema checks record shape; the parser additionally checks uniqueness
+  // of a particular property across different records.
+  await reject(
+    { ...v2, downloads: [download, { ...download, sha256: "1".repeat(64) }] },
+    "duplicate destination",
+    true,
+  );
+});
+
+test("a toolchain metadata directory is not treated as an absent policy", async () => {
+  const repo = new MemoryMetadataRepository({
+    ...validMetadataFiles(),
+    [`${rushToolchainPath}/unexpected`]: "",
+  });
+  await assert.rejects(
+    readOptionalRushToolchain(repo),
+    /must resolve to a regular file/,
+  );
+  await assert.rejects(
+    validateMetadataContractRepository(repo),
+    /Rush toolchain metadata file "\.dagger\/toolchains\/rush\.yaml" is invalid/,
+  );
 });
 
 test("validates OCI package files and optional application image provider metadata", async () => {

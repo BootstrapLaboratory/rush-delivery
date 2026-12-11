@@ -6,22 +6,28 @@ and a CI plan; **explicit OCI Package** builds, scans and signs just the supplie
 distribution targets and stops before Deploy. **`release-packages`** is for
 Rush/npm versions and registry publication, not OCI images.
 
-The candidate pins below are for v0.11.0 once published. Before then, set
+If the worker's build or tests require positive UID/GID, use the
+[mixed Node/Python tutorial](../15-mixed-node-python-toolchain.md) to opt in
+to unprivileged Rush execution. That setting applies to Rush commands for the
+whole repository; it changes neither package-only selection nor the runtime
+`USER` in the worker's Dockerfile.
+
+The candidate pins below are for v0.12.0 once published. Before then, set
 `SOURCE_CHECKOUT` to an approved candidate checkout and `MODULE` to its
 reviewed remote SHA or absolute local module path. Use the launcher from that
-same checkout. Never use an existing v0.10.2 tag for the new call.
+same checkout. Use the v0.11.0 versioned docs for the previous release.
 
 ## Create the mixed example
 
 Start with Git, Bash, Node 24, `tar`, `jq` and Dagger CLI/engine v0.21.12.
-From a clean checkout of the Rush Delivery source (v0.11.0 after publication),
+From a clean checkout of the Rush Delivery source (v0.12.0 after publication),
 run the following. The maintained overlay uses the real example and its
 frozen Rush lockfile; it does not change the managed plan.
 
 ```bash
 set -euo pipefail
 SOURCE_CHECKOUT="$(pwd -P)"
-export MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.11.0
+export MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
 # Before publication, replace the MODULE value with the reviewed SHA or
 # the absolute local source checkout before running any Dagger commands.
 LAB="$(mktemp -d)"
@@ -65,7 +71,7 @@ outside the mesh is still an error. The overlay's Package definition is
 equivalent to this minimal declaration (its scanner ignore file is optional):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/package-target.schema.json
 name: matrix-worker
 delivery: package_only
 artifact:
@@ -181,8 +187,8 @@ REFERENCE="$(jq -er --arg sha "$GIT_SHA" '
 # Use the trusted public key from configuration, not a key beside the bundle.
 cosign verify --new-bundle-format=false --insecure-ignore-tlog \
   --key "$OCI_SECRET_DIR/cosign.pub" "$REFERENCE"
-BUILDER='https://github.com/BootstrapLaboratory/rush-delivery@v0.11.0'
-BUILD_TYPE='https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.11.0'
+BUILDER='https://github.com/BootstrapLaboratory/rush-delivery@v0.12.0'
+BUILD_TYPE='https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.12.0'
 for kind in spdxjson slsaprovenance1; do
   cosign verify-attestation --new-bundle-format=false --insecure-ignore-tlog \
     --key "$OCI_SECRET_DIR/cosign.pub" --type "$kind" "$REFERENCE" |

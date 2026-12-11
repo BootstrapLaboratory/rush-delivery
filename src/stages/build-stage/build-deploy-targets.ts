@@ -4,6 +4,7 @@ import type { ProtectedApplicationImageCredential } from "../../application-imag
 import { parseCiPlan } from "../../ci-plan/parse-ci-plan.ts";
 import { logSection } from "../../logging/sections.ts";
 import { installRush, prepareRushContainer } from "../../rush/container.ts";
+import { assertRushHomeProjection } from "../../rush-toolchain/home.ts";
 import { parseDeployEnvFile } from "../deploy/runtime-env.ts";
 import type { PreparedPackageTarget } from "../package-stage/package-planning.ts";
 import {
@@ -83,11 +84,10 @@ export async function buildSelectedTargets(
     );
   }
 
+  const prepared = await prepareRushContainer(repo);
+  await assertRushHomeProjection(repo, prepared, buildEnv);
   let container = withBuildEnvironment(
-    installRush(await prepareRushContainer(repo)).withEnvVariable(
-      "FAILURE_MODE",
-      "deploy",
-    ),
+    installRush(prepared).withEnvVariable("FAILURE_MODE", "deploy"),
     buildEnv,
   );
 

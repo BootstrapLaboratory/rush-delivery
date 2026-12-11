@@ -368,6 +368,7 @@ export async function workflow(input: WorkflowInput): Promise<string> {
     sourcePlan,
     releaseHostEnv,
     dryRun,
+    sourceRepo,
   );
   const sideEffects = await settleWorkflowSideEffects([
     {

@@ -1,6 +1,6 @@
 import { Container, Directory, File } from "@dagger.io/dagger";
 
-import { formatCiPlan } from "../../ci-plan/parse-ci-plan.ts";
+import { withRushCiPlan } from "../../rush-toolchain/ci-plan-file.ts";
 import { computeCiPlan } from "../detect/compute-ci-plan.ts";
 import type { CiPlan } from "../../model/ci-plan.ts";
 import { assertMetadataContract } from "../../metadata/dagger-metadata-contract.ts";
@@ -8,7 +8,6 @@ import { parseDeployEnvFile } from "../deploy/runtime-env.ts";
 import { resolveSource } from "../../source/resolve-source.ts";
 import { buildSourceAcquisitionPlan } from "../../source/source-options.ts";
 import { buildRushValidationSteps } from "../build-stage/rush-build-plan.ts";
-import { RUSH_WORKDIR } from "../../rush/container.ts";
 import {
   requiresRushCacheProviderMetadata,
   resolveRushProviderOptions,
@@ -30,13 +29,12 @@ import {
   shouldUseManualValidationTargets,
 } from "./validation-result.ts";
 import { runValidationMetadataStage } from "./validation-runner.ts";
+import { assertRushHomeProjection } from "../../rush-toolchain/home.ts";
 import { logSection } from "../../logging/sections.ts";
 import {
   hasReleaseReadinessValidation,
   runReleaseReadinessValidation,
 } from "../release/release-readiness.ts";
-
-const CI_PLAN_PATH = ".dagger/runtime/ci-plan.json";
 
 export type ValidateInput = {
   deployEnvFile?: File;
@@ -105,6 +103,7 @@ async function runValidationStages(
     );
   }
 
+  await assertRushHomeProjection(repo, container, buildEnv);
   const rushValidatedContainer = runValidationStage(
     withBuildEnvironment(container, buildEnv),
     ciPlan,
@@ -229,11 +228,11 @@ export async function validate(input: ValidateInput): Promise<string> {
   const validationContainer =
     baseContainer ??
     (await prepareRushWorkflowContainer(sourceRepo, rushOptions));
-  const detectedContainer = validationContainer
-    .withExec(["mkdir", "-p", `${RUSH_WORKDIR}/.dagger/runtime`], {
-      expand: false,
-    })
-    .withNewFile(`${RUSH_WORKDIR}/${CI_PLAN_PATH}`, formatCiPlan(ciPlan));
+  const detectedContainer = await withRushCiPlan(
+    sourceRepo,
+    validationContainer,
+    ciPlan,
+  );
   const rushContainer = await installRushWithCache(
     sourceRepo,
     detectedContainer,

@@ -29,6 +29,10 @@ items:
     source: ../docs/rush-toolchain.md
     slug: rush-toolchain
     description: Add digest-pinned, checksummed tools to the shared Rush image.
+  - title: Upgrade To v0.12.0
+    source: ../docs/upgrade-v0.12.0.md
+    slug: upgrade-v0-12-0
+    description: Upgrade safely and opt in to unprivileged Rush execution.
   - title: Upgrade To v0.11.0
     source: ../docs/upgrade-v0.11.0.md
     slug: upgrade-v0-11-0

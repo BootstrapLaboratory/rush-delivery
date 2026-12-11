@@ -4,12 +4,13 @@ import type { CiPlan } from "../model/ci-plan.ts";
 import type { NpmReleaseDefinition } from "../model/npm-release.ts";
 import { activateApplicationImageProvider } from "../application-images/activation.ts";
 import { buildRushBuildSteps } from "../stages/build-stage/rush-build-plan.ts";
-import { formatCiPlan } from "../ci-plan/parse-ci-plan.ts";
+import { withRushCiPlan } from "../rush-toolchain/ci-plan-file.ts";
 import {
   executePackagePlans,
   type ExecutePackagePlansOptions,
 } from "../stages/package-stage/execute-package-plans.ts";
 import { RUSH_WORKDIR } from "../rush/container.ts";
+import { assertRushHomeProjection } from "../rush-toolchain/home.ts";
 import { canonicalizeFrameworkRuntime } from "../runtime/framework-runtime.ts";
 import {
   installRushWithCache,
@@ -28,16 +29,6 @@ import {
   planWorkflowPackages,
 } from "./package-selection.ts";
 import { writePackageRuntimeMetadata } from "../stages/package-stage/package-runtime-metadata.ts";
-
-const CI_PLAN_PATH = ".dagger/runtime/ci-plan.json";
-const CI_PLAN_CONTAINER_PATH = `${RUSH_WORKDIR}/${CI_PLAN_PATH}`;
-
-function buildDetectedContainer(
-  container: Container,
-  ciPlan: CiPlan,
-): Container {
-  return container.withNewFile(CI_PLAN_CONTAINER_PATH, formatCiPlan(ciPlan));
-}
 
 function runBuildStage(
   container: Container,
@@ -180,7 +171,7 @@ export async function runBuildPackageWorkflow(
     },
   );
   assertWorkflowScanEvidence(packageTargets, options);
-  const detectedContainer = buildDetectedContainer(baseContainer, ciPlan);
+  const detectedContainer = await withRushCiPlan(repo, baseContainer, ciPlan);
   const buildMode = releaseTargets.includes("npm")
     ? "all-projects"
     : "deploy-targets";
@@ -242,6 +233,7 @@ export async function runBuildPackageWorkflow(
       stage: "build",
     },
   );
+  await assertRushHomeProjection(repo, baseContainer, buildEnv);
   const builtContainer = runBuildStage(
     rushContainer,
     ciPlan,

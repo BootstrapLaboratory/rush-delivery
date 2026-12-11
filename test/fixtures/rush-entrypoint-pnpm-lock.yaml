@@ -1,0 +1,43 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: false
+  excludeLinksFromLockfile: false
+
+pnpmfileChecksum: fm2bgttvmfglngapbjspr7zf2u
+
+importers:
+
+  .:
+    dependencies:
+      '@rush-temp/control-plane-api':
+        specifier: file:./projects/control-plane-api.tgz
+        version: file:projects/control-plane-api.tgz
+      '@rush-temp/identity-lib':
+        specifier: file:./projects/identity-lib.tgz
+        version: file:projects/identity-lib.tgz
+      '@rush-temp/matrix-worker':
+        specifier: file:./projects/matrix-worker.tgz
+        version: file:projects/matrix-worker.tgz
+
+packages:
+
+  '@rush-temp/control-plane-api@file:projects/control-plane-api.tgz':
+    resolution: {integrity: sha512-Ew6F4dYcfPXuewUtzHMtfYMiPvsq9/21hgAWRQ5+UTxGVkMDoBubgVPJ+ZwdsPz4GgVqxwgFTZNU79TRHdlvLg==, tarball: file:projects/control-plane-api.tgz}
+    version: 0.0.0
+
+  '@rush-temp/identity-lib@file:projects/identity-lib.tgz':
+    resolution: {integrity: sha512-C5tYVNyaoDpgZpPF1MpiU0OiSt0FIrrxxBwjEbEd/303iorvitqGJPSQx/vSoCQOtwMGi1pUFSik0DzW0P5xvg==, tarball: file:projects/identity-lib.tgz}
+    version: 0.0.0
+
+  '@rush-temp/matrix-worker@file:projects/matrix-worker.tgz':
+    resolution: {integrity: sha512-elsNB9v+6FHgacgBXYLAGaulGPmW2AxgL+yu3AgrT87o+Wf2lNaLtEDnpNeAllm9gSFtI0BMwaGkfZFBM0lpWQ==, tarball: file:projects/matrix-worker.tgz}
+    version: 0.0.0
+
+snapshots:
+
+  '@rush-temp/control-plane-api@file:projects/control-plane-api.tgz': {}
+
+  '@rush-temp/identity-lib@file:projects/identity-lib.tgz': {}
+
+  '@rush-temp/matrix-worker@file:projects/matrix-worker.tgz': {}

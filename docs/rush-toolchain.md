@@ -1,9 +1,9 @@
 # Project-Owned Rush Toolchain
 
-Rush Delivery `v0.11.0` lets a repository add deterministic executables to the
-shared Rush workflow image through `.dagger/toolchains/rush.yaml`. The contract
-is intentionally narrow: immutable base image, checksummed HTTPS downloads, and
-fixed executable destinations. It is not a general container build script.
+Use `.dagger/toolchains/rush.yaml` to install deterministic tools and, if
+needed, run repository-owned Rush commands as an explicit unprivileged user.
+This is a repository-wide Rush setting, not a way to choose the user in an
+application image or on the CI runner.
 
 Projects without this file keep the exact existing Node-only toolchain spec,
 hash, provider cache reference, and provider-off behavior.
@@ -11,12 +11,12 @@ hash, provider cache reference, and provider-off behavior.
 ## Contract
 
 Use the exact versioned
-[`rush-toolchain` schema](../schemas/v0.11.0/rush-toolchain.schema.json). The same
+[`rush-toolchain` schema](../schemas/v0.12.0/rush-toolchain.schema.json). The same
 metadata is available as a tested
 [configuration fragment](../examples/deployment-environment-compatibility/rush-toolchain.yaml):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/rush-toolchain.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/rush-toolchain.schema.json
 version: rush-delivery-rush-toolchain/v1
 base_image: node:24-bookworm-slim@sha256:65932751ed4073ed02f5c04e494e4b2572a891b7dbea0568a863dc80341bf848
 platform: linux/amd64
@@ -35,7 +35,9 @@ bootstrap. The supported pattern is a pinned `node:24-bookworm-slim` image.
 Rush Delivery runs capability/version preflight before contacting project
 download URLs.
 
-Each of 1–16 ordered downloads has:
+Toolchain metadata v1 requires 1–16 ordered downloads and keeps legacy
+execution. Metadata v2 requires `run_as` and accepts 0–16 ordered downloads.
+Each download has:
 
 - an HTTPS URL without userinfo, query, fragment, credentials, or interpolation;
 - a lowercase SHA-256 digest;
@@ -46,7 +48,48 @@ Each of 1–16 ordered downloads has:
 
 See the schema for the exact syntax. Unknown fields are rejected. Shells,
 commands, environment maps, package-manager hooks, arbitrary destinations, and
-secret injection are not part of this metadata version.
+secret injection are not part of this metadata.
+
+## Run Rush as an Unprivileged User
+
+For an identity-only opt-in, create this file at `.dagger/toolchains/rush.yaml`:
+
+```yaml
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/rush-toolchain.schema.json
+version: rush-delivery-rush-toolchain/v2
+base_image: node:24-bookworm-slim@sha256:65932751ed4073ed02f5c04e494e4b2572a891b7dbea0568a863dc80341bf848
+platform: linux/amd64
+downloads: []
+run_as:
+  uid: 1001
+  gid: 1002
+```
+
+The pair must be numeric, positive and supported by the selected base. You
+can use different UID and GID values. The pinned base's existing `node`
+account is compatible with `1000:1000`. Rush Delivery reuses an existing
+account only when its primary group, other memberships, home and privileges
+are compatible. Otherwise it creates a dedicated account if the requested
+IDs are available, or stops before running project code. It never silently
+switches back to root.
+
+Rush Delivery starts with a trusted base. It installs system prerequisites
+and verified tools and prepares the account before copying the checkout.
+The first repository-owned Rush invocation (including Detect before
+install) already runs under the selected account. The same identity is used
+for install hooks, the Rush lifecycle, repo-owned validation steps,
+Rush-backed archive packaging and npm release commands. The account owns
+the Dagger copy of the checkout (including Git metadata), has a private
+home under `/home`, and can write normal Rush and home-cache paths.
+Do not project a different `HOME` into this workspace.
+
+Changing the host runner user, setting `HOME` alone, or setting `USER` in
+the OCI Dockerfile does not change the effective UID/GID of Rush subprocesses.
+Independent validation service images, the Deploy executor, OCI scanners
+and the final runtime image keep their own execution boundaries. Choose
+trusted bases, dependencies and project commands: this is not a sandbox for
+hostile source. See the [mixed Node/Python tutorial](tutorial/15-mixed-node-python-toolchain.md)
+to verify the identity inside a project test before rollout.
 
 ## Download And Extraction Guarantees
 
@@ -68,9 +111,13 @@ secret is supplied to project toolchain construction.
 ## Lifecycle And Cache Identity
 
 Configured metadata produces `rush-delivery-toolchain-image/v2`. The toolchain
-image hash includes metadata version, pinned base, platform, and every field of
-every download in order, plus the framework's fixed Rush bootstrap. Reordering
-downloads or changing any checksum changes the cache reference.
+image hash includes the internal bootstrap spec version, pinned base, platform,
+every field of every download in order, and the framework's fixed Rush
+bootstrap. It does not include `run_as` or distinguish metadata versions
+with identical bootstrap inputs. Reordering downloads or changing a checksum
+changes the toolchain image reference. The separate
+[Rush install cache](providers.md#rush-cache-providers) uses the execution
+pair in its image name, so switching IDs starts with a cold install cache.
 
 The installed tools are available before Rush install, Detect, Build,
 validation, Rush-requiring Package work, and npm package Release. OCI-only
@@ -98,7 +145,7 @@ They do not become toolchain environment variables and are never hashed.
 5. Validate metadata before a build:
 
    ```sh
-   dagger -m github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
+   dagger -m github.com/BootstrapLaboratory/rush-delivery@v0.12.0 \
      call validate-metadata-contract --repo=.
    ```
 
@@ -121,6 +168,9 @@ They do not become toolchain environment variables and are never hashed.
 | Tool missing in Rush scripts          | Destination or selected metadata is wrong                | Validate `.dagger/toolchains/rush.yaml` and run provider off to avoid a stale provider diagnosis                             |
 | Provider auth error                   | Cache registry capability failed                         | Fix provider credentials/permissions; do not treat auth failure as a cache miss                                              |
 
+For account collisions, Git ownership, home conflicts or cache restoration
+failures see the [upgrade troubleshooting table](upgrade-v0.12.0.md#opt-in-only-where-needed).
+
 Follow the [mixed Node/Python tutorial](tutorial/15-mixed-node-python-toolchain.md)
-for a complete first rollout and the [upgrade guide](upgrade-v0.9.0.md) for
+for a complete first rollout and the [upgrade guide](upgrade-v0.12.0.md) for
 compatibility and recovery.

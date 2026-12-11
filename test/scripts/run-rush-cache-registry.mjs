@@ -1,0 +1,101 @@
+// Local qualification only: temporary, authenticated registry on the default
+// pinned engine's loopback. Nothing is exposed on a host port or sent to GHCR.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const engine = "dagger-engine-v0.21.12";
+const image = "registry:2.8.3";
+const id = randomBytes(10).toString("hex");
+const scratch = mkdtempSync(path.join(tmpdir(), "rd-uid-cache-"));
+const port = 35000 + (randomBytes(2).readUInt16BE() % 20000);
+const address = "127.0.0.1:" + port;
+const user = "fixture";
+const password = randomBytes(20).toString("hex");
+const docker = (...args) =>
+  execFileSync("docker", args, { encoding: "utf8", timeout: 120000 }).trim();
+let container;
+try {
+  const hash = execFileSync(
+    "perl",
+    [
+      "-e",
+      "chomp(my $p=<STDIN>); print crypt($p,q{$2b$05$GZSWp6obKP/3kTkMAjI72e});",
+    ],
+    { input: password + "\n", encoding: "utf8" },
+  );
+  assert.match(hash, /^\$2b\$05\$.{53}$/);
+  const auth = path.join(scratch, "htpasswd");
+  writeFileSync(auth, user + ":" + hash + "\n", { mode: 0o600 });
+  // Use cp instead of a host bind mount: a devcontainer can share a Docker
+  // daemon without sharing its filesystem. Registry data is disposable.
+  container = docker(
+    "create",
+    "--name",
+    "rd-uid-cache-" + id,
+    "--network",
+    "container:" + engine,
+    "-e",
+    "REGISTRY_HTTP_ADDR=" + address,
+    "-e",
+    "REGISTRY_AUTH=htpasswd",
+    "-e",
+    "REGISTRY_AUTH_HTPASSWD_REALM=fixture",
+    "-e",
+    "REGISTRY_AUTH_HTPASSWD_PATH=/fixture-auth",
+    image,
+  );
+  docker("cp", auth, container + ":/fixture-auth");
+  docker("start", container);
+  const env = {
+    ...process.env,
+    _EXPERIMENTAL_DAGGER_RUNNER_HOST: "docker-container://" + engine,
+    RD_CACHE_FIXTURE_ADDRESS: address,
+    RD_CACHE_FIXTURE_NAMESPACE: "fixture/" + id,
+    RD_CACHE_FIXTURE_TOKEN: password,
+  };
+  function run(step) {
+    execFileSync(
+      "dagger",
+      [
+        "--silent",
+        "run",
+        "node",
+        "test/scripts/lib/rush-cache-registry-step.mjs",
+        step,
+      ],
+      { cwd: root, env, stdio: "inherit", timeout: 360000 },
+    );
+  }
+  // Each operation starts a NEW engine session to re-resolve the mutable tag.
+  const steps = [
+    "negative-reads",
+    "off",
+    "legacy",
+    "a-miss-ro",
+    "a-cold",
+    "a-warm",
+    "a-ro",
+    "b-cold",
+    "a-again",
+    "rollback",
+    "denied",
+    "real-install",
+    "inspect",
+  ];
+  const selected = process.argv[2];
+  assert.ok(
+    !selected ||
+      ["real-install", "denied", "negative-reads"].includes(selected),
+  );
+  for (const step of selected ? [selected] : steps) run(step);
+  console.log("Local Rush registry qualification passed.");
+} finally {
+  if (container) docker("rm", "-fv", container);
+  rmSync(scratch, { recursive: true, force: true });
+}

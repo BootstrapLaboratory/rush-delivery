@@ -54,7 +54,7 @@ import {
 } from "../stages/release/metadata-paths.ts";
 import { parseNpmRelease } from "../stages/release/parse-npm-release.ts";
 import { rushToolchainPath } from "../rush-toolchain/metadata-paths.ts";
-import { parseRushToolchain } from "../rush-toolchain/parse.ts";
+import { readOptionalRushToolchain } from "../rush-toolchain/read.ts";
 
 type RepositoryPathType = "directory" | "file";
 
@@ -330,17 +330,13 @@ async function validateRushToolchainMetadata(
   repository: MetadataContractRepository,
   issues: string[],
 ): Promise<void> {
-  if (!(await repository.exists(rushToolchainPath, "file"))) {
-    return;
+  try {
+    await readOptionalRushToolchain(repository);
+  } catch (error) {
+    issues.push(
+      `Rush toolchain metadata file "${rushToolchainPath}" is invalid: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-
-  await readParsed(
-    repository,
-    rushToolchainPath,
-    "Rush toolchain metadata file",
-    parseRushToolchain,
-    issues,
-  );
 }
 
 async function validateNpmReleaseMetadata(

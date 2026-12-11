@@ -33,14 +33,17 @@ providers:
     username_env: GITHUB_ACTOR
 ```
 
-Rush Delivery derives content-addressed tags from the normalized toolchain spec.
-Changing install commands, base image, or runtime identity creates a different
-tag.
+The Rush bootstrap image contains the tools used to run Rush. Its tag is a
+hash of the bootstrap inputs, including the base image, install commands
+and configured downloads. Changing only `run_as` keeps the same bootstrap
+tag: Rush Delivery prepares the execution account and checkout **after** it
+resolves the image.
 
 ## Rush Install Cache
 
-The Rush cache stores selected install directories in a compressed OCI image.
-The cache identity is a stable project snapshot, controlled by `cache.version`:
+The Rush install cache stores selected dependency directories in a separate
+OCI image. In `.dagger/rush-cache/providers.yaml`, `cache.version` selects
+the **tag** of that image:
 
 ```yaml
 cache:
@@ -51,10 +54,21 @@ cache:
     - common/temp/pnpm-store
 ```
 
-Rush Delivery restores the `v1` snapshot when it exists, runs `rush install`,
-and lets Rush reconcile lockfile or package-manager changes. If you want to
-discard the old snapshot intentionally, bump `version` to a new OCI tag such as
-`v2`.
+With the example above, a repo with no Rush toolchain file or a v1 toolchain
+uses `rush-install:v1`. Opting in to UID 1001 and GID 1002 with a v2
+toolchain selects `rush-install-nonroot-v1-1001-1002:v1` in the same registry
+namespace. Changing either ID changes the **image name**, not the tag. Grant
+access to that image and expect a cold install if the pair has no snapshot.
+Switching back can reuse the previous pair's snapshot; do not copy it between
+identities.
+
+On a hit, Rush Delivery restores the selected paths before `rush install`
+and lets Rush reconcile dependencies. Keep `cache.version` when only the
+IDs change. Choose a new tag when changing the set of cache paths or when
+you want a fresh snapshot for the same identity. See the
+[provider reference](../providers.md#rush-cache-providers) for permissions
+and the [upgrade guide](../upgrade-v0.12.0.md#upgrade-existing-workflows-first)
+if a declared cache path goes through a symbolic link.
 
 ## Policies
 

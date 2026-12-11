@@ -10,11 +10,11 @@ For editor integration in external projects, prefer exact versioned schema
 URLs. For example:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/deploy-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/deploy-target.schema.json
 ```
 
 The root `https://bootstraplaboratory.github.io/rush-delivery/schemas/` URLs
-track the current release. Exact paths such as `/schemas/v0.11.0/...` are the
+track the current release. Exact paths such as `/schemas/v0.12.0/...` are the
 stable contract for projects pinned to that Rush Delivery version.
 
 ## Package Release
@@ -32,7 +32,7 @@ source of truth for package selection, version changes, changelogs, and
 publishable package rules.
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/npm-release.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/npm-release.schema.json
 
 kind: npm
 
@@ -271,7 +271,7 @@ inside that context, a relative image name, one explicit `platform`, and a
 scanner policy:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/package-target.schema.json
 name: control-plane-api
 
 artifact:
@@ -302,7 +302,7 @@ Illustrative provider metadata (replace the example registry and namespace with
 an accepted registry recipe):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
@@ -399,12 +399,14 @@ Schema:
 
 Project-owned Rush tool metadata is separate and optional at
 `.dagger/toolchains/rush.yaml`. It selects a digest-pinned Node 24 Debian base
-and 1–16 ordered, SHA-256-verified HTTPS downloads installed as fixed
-executables under `/usr/local/bin`. Unknown fields and generic commands are
+and ordered, SHA-256-verified HTTPS downloads installed as fixed executables
+under `/usr/local/bin`. v1 keeps the existing execution behavior and requires
+1–16 downloads. v2 allows 0–16 downloads and requires `run_as: {uid, gid}`;
+both IDs are positive integers. Unknown fields and generic commands are
 rejected. Absence preserves the default Rush toolchain spec and cache identity.
 
 Schema:
-[`../schemas/rush-toolchain.schema.json`](../schemas/rush-toolchain.schema.json)
+[`../schemas/v0.12.0/rush-toolchain.schema.json`](../schemas/v0.12.0/rush-toolchain.schema.json)
 
 Use the [project-owned toolchain guide](rush-toolchain.md) and
 [mixed Node/Python tutorial](tutorial/15-mixed-node-python-toolchain.md) rather
