@@ -5,6 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import {
+  consumerCliEnv,
   prepareConsumer,
   fingerprint,
   dependency,
@@ -101,6 +102,7 @@ function assertOutput(f, dir, target, python) {
 }
 async function local(id, managed = false) {
   const f = prepareConsumer(id);
+  const target = managed ? "control-plane-api" : "matrix-worker";
   const before = fingerprint(f.repo);
   const out = path.join(f.scratch, "planned");
   let step = "metadata";
@@ -110,6 +112,7 @@ async function local(id, managed = false) {
       ["-m", moduleRef, "--progress=plain", "call", ...args],
       {
         ...settings,
+        env: consumerCliEnv(settings.env),
         cwd: f.repo,
       },
     );
@@ -150,7 +153,6 @@ async function local(id, managed = false) {
     }
     const result = await call(...options);
     step = "verify handoff";
-    const target = managed ? "control-plane-api" : "matrix-worker";
     f.cmd(process.execPath, [
       path.join(root, "test/scripts/verify-oci-example-dry-run.mjs"),
       out,
@@ -162,7 +164,6 @@ async function local(id, managed = false) {
       result.stderr,
       /OCI publication boundary crossed|\[deploy-release\]|\[image-preparation\]/,
     );
-    console.log("Rush consumer passed:", id, target, f.ids.join(":"), f.sha);
   } catch (error) {
     // The smoke uses only disposable source and provider off. CI reports
     // fixed stage summaries, not arbitrary command output.
@@ -183,6 +184,7 @@ async function local(id, managed = false) {
       f.cleanup();
     }
   }
+  console.log("Rush consumer passed:", id, target, f.ids.join(":"), f.sha);
 }
 if (mode === "smoke" || mode === "release") await local("fresh");
 if (mode === "local") {

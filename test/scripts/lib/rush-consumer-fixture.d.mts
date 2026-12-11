@@ -1,5 +1,6 @@
 export const dependency: string;
 export const stages: readonly string[];
+export function consumerCliEnv(hostEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 
 export function prepareConsumer(mode: "fresh" | "existing" | "v1" | "absent"): {
   readonly scratch: string;

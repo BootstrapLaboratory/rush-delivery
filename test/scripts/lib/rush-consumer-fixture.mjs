@@ -6,6 +6,15 @@ import { fixture, root, managed, worker } from "./rush-entrypoint-fixture.mjs";
 export const dependency = "identity-lib";
 export const stages = ["build", "lint", "test", "verify"];
 
+// Dagger v0.21.12 interprets an outer refs/pull/... as a request to fetch
+// that PR in its working directory. This fixture is a different Git repo.
+export function consumerCliEnv(hostEnv) {
+  const env = { ...hostEnv };
+  delete env.GITHUB_REF;
+  delete env.GITHUB_SHA;
+  return env;
+}
+
 export function prepareConsumer(mode) {
   const f = fixture();
   const ids = {

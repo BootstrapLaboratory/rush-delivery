@@ -723,6 +723,14 @@ workflow, GHCR publication, tag or client notification was part of this review.
   coordinates are checked against the framework. The [upgrade guide](../docs/upgrade-v0.12.0.md)
   covers linked cache roots, internal pnpm links and overlapping real paths.
   The frozen v0.11.0 tutorial was not edited.
+- The first PR smoke at `dc278bee27dab89db1572bd2c1030a6b2a366f7e`
+  verified host UID 1001 and project IDs 1001:1002, then caught a changed
+  checkout. Reproduced locally: given the outer `GITHUB_REF=refs/pull/…/merge`
+  and `GITHUB_SHA`, the pinned CLI tries to fetch that PR in the unrelated
+  fixture and creates `.git/FETCH_HEAD`. Calls made **inside the fixture**
+  now omit those two variables; the framework checkout and release SHA
+  verification retain their real context. The post-run fingerprint still
+  covers the entire consumer checkout, including `.git`.
 
 **Done means:** a clean consumer can opt in, execute project code as the
 declared non-root user from its *first* invocation, write the files it needs,

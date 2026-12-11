@@ -4,9 +4,22 @@ import path from "node:path";
 import { test } from "node:test";
 import { parseRushToolchain } from "../src/rush-toolchain/parse.ts";
 import {
+  consumerCliEnv,
   dependency,
   prepareConsumer,
 } from "./scripts/lib/rush-consumer-fixture.mjs";
+
+test("the synthetic Dagger checkout does not inherit the framework PR's Git coordinates", () => {
+  const host = Object.freeze({
+    GITHUB_REF: "refs/pull/42/merge",
+    GITHUB_SHA: "a".repeat(40),
+    CI: "true",
+    PATH: "/usr/bin",
+  });
+  assert.deepEqual(consumerCliEnv(host), { CI: "true", PATH: "/usr/bin" });
+  assert.equal(host.GITHUB_REF, "refs/pull/42/merge");
+  assert.deepEqual(consumerCliEnv({ CI: "true" }), { CI: "true" });
+});
 
 test("consumer controls vary execution identity without changing the configured bootstrap", () => {
   for (const [mode, ids] of [
