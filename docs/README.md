@@ -7,6 +7,9 @@ Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
 extension surface for validation, packaging, deployment, caches, and toolchains.
 
+[The Rush Delivery Philosophy](principles.md) explains the division of
+responsibility and the engineering principles behind it.
+
 ## Guides
 
 - [Quick Start](quick-start/github-actions.md): recommended ways to run Rush

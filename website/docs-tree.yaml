@@ -2,6 +2,9 @@ items:
   - title: Introduction
     source: ../docs/README.md
     slug: introduction
+  - title: The Rush Delivery Philosophy
+    source: ../docs/principles.md
+    slug: principles
   - title: GitHub Action
     source: ../docs/github-actions.md
     slug: github-action
