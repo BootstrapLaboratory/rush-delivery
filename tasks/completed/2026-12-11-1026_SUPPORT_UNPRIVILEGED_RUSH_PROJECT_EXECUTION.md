@@ -1,11 +1,9 @@
 # Run project-owned Rush commands as an explicitly unprivileged user
 
-Status: **Phase 8 review fixes implemented; final-SHA and release gates remain open.**
+Status: **Completed — v0.12.0 released and verified.**
 Baseline: Rush Delivery `v0.11.0`
 (`91e60f74d2dc3c10d0838325003db1ac77121df3`), Dagger CLI/engine
-`v0.21.12`. Intended release: **v0.12.0 (version confirmed by the owner)**,
-not a patch to an existing tag. Do not promise availability
-to a client before the tagged consumer smoke passes.
+`v0.21.12`. Released version: **v0.12.0**.
 
 ## Outcome and boundaries
 
@@ -65,8 +63,8 @@ run_as:
 
 ### Execution discipline
 
-Follow the [project rules](../AGENTS.md), [architecture](../.ai/architecture.md),
-[conventions](../.ai/conventions.md) and [documentation/release procedure](../docs/development.md).
+Follow the [project rules](../../AGENTS.md), [architecture](../../.ai/architecture.md),
+[conventions](../../.ai/conventions.md) and [documentation/release procedure](../../docs/development.md).
 Check an item only against a diff, a test with assertions, or a recorded
 release result. Record the command, SHA, expected/observed result and any
 remaining gap. Exercise the real pinned engine before spending hosted minutes.
@@ -82,8 +80,8 @@ control, a before/after matrix and an untouched release baseline.
 - [x] Start from current upstream main on a feature branch; record the peeled
   baseline tag, `dagger version`, engine handshake, `dagger call ping` and
   baseline test results. Keep unrelated docs/task PRs separate.
-- [x] Use the [canonical Rush example](../examples/oci-application-image-rush-repo)
-  and the mixed overlay used by the [package-only smoke](../test/scripts/run-package-only-release-smoke.sh).
+- [x] Use the [canonical Rush example](../../examples/oci-application-image-rush-repo)
+  and the mixed overlay used by the [package-only smoke](../../test/scripts/run-package-only-release-smoke.sh).
   Add a synthetic project-owned probe (no client code). With the old module,
   no v2 file, provider off and dry-run true, demonstrate (a) the managed
   control returns the sole requested planned artifact; (b) the explicit
@@ -97,7 +95,7 @@ control, a before/after matrix and an untouched release baseline.
   Record which flows actually restore an install cache; the explicit OCI
   entrypoint deliberately does not.
 - [x] Before editing current release-line docs, freeze v0.11.0 docs and
-  sidebar from **the v0.11.0 tag**, following the [versioned docs procedure](../docs/development.md#versioned-docusaurus-docs).
+  sidebar from **the v0.11.0 tag**, following the [versioned docs procedure](../../docs/development.md#versioned-docusaurus-docs).
   Verify against an isolated generation from the tag; do not accidentally
   backfill later main-only editorial changes into the historical snapshot.
 
@@ -123,8 +121,8 @@ control, a before/after matrix and an untouched release baseline.
 - The shipped schema accepts the existing v1 fixture and rejects the proposed
   v2 example (`additionalProperties`, `const`, `minItems`); the unchanged
   parser reports `unsupported field: run_as`.
-- Generated the [49-page archive](../docs-versions/versioned_docs/version-v0.11.0)
-  and [sidebar](../docs-versions/versioned_sidebars/version-v0.11.0-sidebars.json)
+- Generated the [49-page archive](../../docs-versions/versioned_docs/version-v0.11.0)
+  and [sidebar](../../docs-versions/versioned_sidebars/version-v0.11.0-sidebars.json)
   using the Docusaurus sync command in two isolated checkouts of the tag. Both
   results match byte for byte. Copied only the new release snapshot, not
   unrelated regeneration differences in older archives. Leave v0.11.0 as
@@ -132,14 +130,14 @@ control, a before/after matrix and an untouched release baseline.
   Phase 7 advances the current version; otherwise both would claim v0.11.0.
   `npm run site:docusaurus:check` passed with the baseline still current.
 - Pinned the two legacy Rush bootstrap coordinates in
-  [rush-toolchain tests](../test/rush-toolchain.test.ts), using the two actual
+  [rush-toolchain tests](../../test/rush-toolchain.test.ts), using the two actual
   bootstrap commands from the container: no file =
   `sha256-e48e6b882e3f3d14`; existing v1 fixture =
   `sha256-db55438df10a3f75`. Both use
   `ghcr.io/owner/repo/rush-delivery-toolchains/rush-workflow` in the
   synthetic registry plan. The legacy install-cache fixture resolves to
   `ghcr.io/owner/repo/rush-delivery-caches/rush-install:v1`; the
-  [existing cache test](../test/rush-cache.test.ts) already locks that
+  [existing cache test](../../test/rush-cache.test.ts) already locks that
   coordinate shape. Focused tooling/cache/docs tests passed (40/40).
 
 | Released path | First repo execution / current install-cache behavior | Required change with opt-in |
@@ -155,12 +153,12 @@ control, a before/after matrix and an untouched release baseline.
 **Model: GPT-6.2 Sol, high reasoning.** Deliverable: one validated policy
 and executable agreement between the schema and all consuming paths.
 
-- [x] Extend the [root schema](../schemas/rush-toolchain.schema.json),
-  [types](../src/model/rush-toolchain.ts), [parser](../src/rush-toolchain/parse.ts),
-  [loader](../src/rush-toolchain/load.ts) and [repository validation](../src/metadata/metadata-contract.ts).
+- [x] Extend the [root schema](../../schemas/rush-toolchain.schema.json),
+  [types](../../src/model/rush-toolchain.ts), [parser](../../src/rush-toolchain/parse.ts),
+  [loader](../../src/rush-toolchain/load.ts) and [repository validation](../../src/metadata/metadata-contract.ts).
   Discriminate v1/v2 by literal version. Share download validation; do not
   broaden v1 or require non-root configuration for repositories without it.
-  Keep the released [v0.11.0 schema](../schemas/v0.11.0/rush-toolchain.schema.json) immutable.
+  Keep the released [v0.11.0 schema](../../schemas/v0.11.0/rush-toolchain.schema.json) immutable.
 - [x] Add matching parser/JSON Schema/metadata test vectors: absent file;
   unchanged v1; v1 plus run_as; v2 with zero, one and 16 valid downloads;
   more than 16, malformed checksum/duplicate destination, wrong platform
@@ -178,8 +176,8 @@ and executable agreement between the schema and all consuming paths.
 
 ### Phase 2 evidence
 
-- [The v2 fixture](../test/fixtures/rush-toolchain-run-as.yaml) accepts an
-  empty download list and distinct IDs. [Contract tests](../test/metadata-contract.test.ts)
+- [The v2 fixture](../../test/fixtures/rush-toolchain-run-as.yaml) accepts an
+  empty download list and distinct IDs. [Contract tests](../../test/metadata-contract.test.ts)
   cover absence and legacy v1, valid v2 bounds, malformed fields, and the
   shared reader used by validation and runtime. Repeated download
   destinations are rejected by the parser/repository validator: JSON Schema
@@ -206,9 +204,9 @@ and executable agreement between the schema and all consuming paths.
 execution boundary with a real-engine proof before broad integration.
 
 - [x] Separate trusted image bootstrap from project execution in
-  [Rush container preparation](../src/rush/container.ts),
-  [configured bootstrap](../src/rush-toolchain/build.ts) and
-  [image resolution](../src/toolchain-images/resolve.ts).
+  [Rush container preparation](../../src/rush/container.ts),
+  [configured bootstrap](../../src/rush-toolchain/build.ts) and
+  [image resolution](../../src/toolchain-images/resolve.ts).
   Install system prerequisites with the existing validated tooling on a
   supported base, then prepare the identity after resolving the clean image
   (including provider hits). No project checkout, repo shell startup file,
@@ -246,7 +244,7 @@ execution boundary with a real-engine proof before broad integration.
 
 ### Phase 3 evidence
 
-- The [workspace setup](../src/rush-toolchain/workspace.ts) runs only after
+- The [workspace setup](../../src/rush-toolchain/workspace.ts) runs only after
   resolving the bootstrap image. Its account setup uses Debian system paths
   and a clean environment before copying the checkout. The configured user
   owns the Dagger copy; neither the host checkout nor a shared bootstrap
@@ -279,18 +277,18 @@ matrix with behavioral coverage for each distinct execution path.
 
 | Paths to exercise | Assertion |
 | --- | --- |
-| Standalone Detect, automatic Validate and workflow planning | With a real base commit, exercise [the repo wrapper used by Rush list](../src/stages/detect/compute-ci-plan.ts) **before install**; Git ownership works. Include the active planning branch of [workflow-needs-scan-evidence](../src/workflow/workflow.ts), as well as its provider-off early return. A forced-target plan alone cannot prove this. |
+| Standalone Detect, automatic Validate and workflow planning | With a real base commit, exercise [the repo wrapper used by Rush list](../../src/stages/detect/compute-ci-plan.ts) **before install**; Git ownership works. Include the active planning branch of [workflow-needs-scan-evidence](../../src/workflow/workflow.ts), as well as its provider-off early return. A forced-target plan alone cannot prove this. |
 | Explicit and automatic Validate | Install/hooks, selected Rush commands, release-readiness and repo-owned validation steps/foreground processes inherit the same identity; separately configured backing service images keep theirs. |
 | Build, managed build-and-package, explicit package-only build-and-package | Install, selected project and its real Rush dependencies, then `build → lint → test → verify` under the requested IDs. No stage skip, change of selection, or implicit deploy. |
 | Standalone Package and composed workflow | `rush_deploy_archive` runs the repo’s Rush wrapper and produces a usable archive. Directory-only/OCI-only Package does not start a new Rush install; mixed plans retain the correct identity wherever project commands execute. |
 | Standalone npm release and npm in workflow | Mesh-free npm repo still works. All-project lifecycle, readiness/versioning/publishing commands operate as the project user. Verify Git local writes, branch setup, and executable private askpass using disposable fixtures and a controlled local/fake endpoint; no production publication. |
 | Boundaries outside Rush | No change of identity in the Deploy executor, OCI Dockerfile/runtime, scanners/signers, validation backing services, CI host or Dagger engine. Existing permissions and secret/file/socket projections remain intact. |
 
-- [x] Audit [workflow](../src/workflow/build-package-runner.ts),
-  [validation](../src/stages/validate/validate.ts),
-  [Build](../src/stages/build-stage/build-deploy-targets.ts),
-  [Package](../src/stages/package-stage/package-deploy-targets.ts), and
-  [npm release](../src/stages/release/release-packages.ts). Cover actual
+- [x] Audit [workflow](../../src/workflow/build-package-runner.ts),
+  [validation](../../src/stages/validate/validate.ts),
+  [Build](../../src/stages/build-stage/build-deploy-targets.ts),
+  [Package](../../src/stages/package-stage/package-deploy-targets.ts), and
+  [npm release](../../src/stages/release/release-packages.ts). Cover actual
   branches in the table; document deliberate exclusions. Do not fix each
   caller with its own `su` wrapper.
 - [x] Fix ownership/modes of framework-injected files where needed: CI plan,
@@ -309,7 +307,7 @@ matrix with behavioral coverage for each distinct execution path.
 
 ### Phase 4 evidence and scope
 
-- [Entrypoint matrix](../test/scripts/run-rush-entrypoints.mjs):
+- [Entrypoint matrix](../../test/scripts/run-rush-entrypoints.mjs):
   `node test/scripts/run-rush-entrypoints.mjs`. The instrumented consumer
   wrapper checks effective IDs and Git ownership **inside** Dagger. Detect
   and automatic Validate use a real PR base; workflow planning uses a deploy
@@ -320,14 +318,14 @@ matrix with behavioral coverage for each distinct execution path.
   with stock tar. The combined archive control replaces the toolchain with
   a symlink to valid v1 during Verify, then checks the second install and
   archive wrapper still run as 1001:1002.
-- [Real Rush dependency graph](../test/scripts/run-rush-entrypoint-builds.mjs):
+- [Real Rush dependency graph](../../test/scripts/run-rush-entrypoint-builds.mjs):
   `node test/scripts/run-rush-entrypoint-builds.mjs`. Standalone Build,
   managed Build+Package and explicit OCI Build+Package use the canonical
   Rush wrapper, a frozen three-project lockfile and ordinary project scripts.
   Rush pre/post-install hooks record their identity. Both the selected
   project and its shared Rush dependency must record
   build, lint, test and verify in order; the unselected sibling must not.
-- [Private Git and npm release control](../test/scripts/run-rush-entrypoint-release.mjs):
+- [Private Git and npm release control](../../test/scripts/run-rush-entrypoint-release.mjs):
   `dagger run node test/scripts/run-rush-entrypoint-release.mjs`. Both release
   paths acquire a mesh-free repository from a disposable authenticated Git
   service. They exercise Git author/upstream configuration, fetch, the 0500
@@ -351,13 +349,13 @@ matrix with behavioral coverage for each distinct execution path.
 **Model: GPT-6.2 Astra, high reasoning.** Deliverable: cold, warm and
 rollback evidence for the two different caches.
 
-- [x] The [toolchain image key](../src/toolchain-images/spec.ts) describes
+- [x] The [toolchain image key](../../src/toolchain-images/spec.ts) describes
   bootstrap bytes, not the later user/checkout. Preserve legacy v1/v2
   internal spec hashes and deploy-executor references. Identical bootstrap
   inputs may reuse the same pristine image across execution identities;
   prove user setup is applied after both build and pull and is never baked
   into a shared image with source, HOME, tokens or generated files.
-- [x] The [Rush install-cache key](../src/rush-cache/spec.ts) uses the
+- [x] The [Rush install-cache key](../../src/rush-cache/spec.ts) uses the
   project’s `cache.version` tag. Keep the existing legacy image name/tag
   exactly; isolate opt-in caches via a distinct deterministic **image name**,
   e.g. `rush-install-nonroot-v1-<uid>-<gid>`, under the same approved
@@ -365,8 +363,8 @@ rollback evidence for the two different caches.
   promotion across IDs or truncation/collision of long valid tags. Document
   the expected first miss, additional registry coordinates/permissions and
   cleanup limited to coordinates this test owns.
-- [x] Audit [archive/restore](../src/rush-cache/resolve-plan.ts) and
-  [cache resolution](../src/rush-cache/resolve.ts). Archives have canonical
+- [x] Audit [archive/restore](../../src/rush-cache/resolve-plan.ts) and
+  [cache resolution](../../src/rush-cache/resolve.ts). Archives have canonical
   numeric owner/group 0. Restore under the selected user without adopting
   root ownership; preserve allowed path scope, executable bits and usable
   pnpm links. Input archive and newly produced archive need distinct safe
@@ -378,20 +376,20 @@ rollback evidence for the two different caches.
   perform a second install. Test legacy → opt-in → different IDs → legacy
   against the same project cache version. Keep auth failure distinct from
   cache miss. Separate local archive proofs from actual provider pull/push.
-  The existing [toolchain-provider test](../test/scripts/run-rush-toolchain-provider-engine.sh)
+  The existing [toolchain-provider test](../../test/scripts/run-rush-toolchain-provider-engine.sh)
   sets the Rush cache provider off and is **not** proof of an install-cache hit.
 
 ### Phase 5 evidence and scope
 
 - Working tree on `91e60f74d2dc`, Dagger CLI/engine v0.21.12.
-  [Cache coordinates and permissions](../docs/providers.md#rush-cache-providers)
+  [Cache coordinates and permissions](../../docs/providers.md#rush-cache-providers)
   distinguish the shared bootstrap from the per-identity install image.
   Unit controls preserve legacy references and the entire 128-character tag.
-- [Archive control](../test/scripts/run-rush-cache-archive.mjs):
+- [Archive control](../../test/scripts/run-rush-cache-archive.mjs):
   `dagger run node test/scripts/run-rush-cache-archive.mjs` passed. A
   narrowed declaration restored only its named member. A path through an
   aliased parent was rejected both on creation and on restore.
-- [Real registry matrix](../test/scripts/run-rush-cache-registry.mjs):
+- [Real registry matrix](../../test/scripts/run-rush-cache-registry.mjs):
   start the default Docker-backed engine with `dagger call ping`; then run
   `node test/scripts/run-rush-cache-registry.mjs` with Node 24, Docker CLI
   and Perl with bcrypt-capable `crypt`. The harness creates a disposable
@@ -427,7 +425,7 @@ rollback evidence for the two different caches.
 **Model: GPT-6.2 Sol, high reasoning.** Deliverable: a fast, reproducible
 consumer command and a separate integration gate for claims it cannot prove.
 
-- [x] Extend the synthetic mixed repo and [existing engine harness](../test/scripts/run-rush-toolchain-engine.sh).
+- [x] Extend the synthetic mixed repo and [existing engine harness](../../test/scripts/run-rush-toolchain-engine.sh).
   Exercise the real CLI and engine v0.21.12. Give the worker and at least one
   dependency a small observable project command. Assert numeric **effective**
   UID/GID inside the repo wrapper/install hook and each of the four Rush
@@ -471,7 +469,7 @@ consumer command and a separate integration gate for claims it cannot prove.
 
 ### Phase 6 evidence
 
-- [Consumer harness](../test/scripts/run-rush-consumer-engine.mjs):
+- [Consumer harness](../../test/scripts/run-rush-consumer-engine.mjs):
   `bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke`.
   The local CLI/engine handshake confirmed v0.21.12. The harness executes the
   two commands above against a clean synthetic commit; it checks real Rush
@@ -479,7 +477,7 @@ consumer command and a separate integration gate for claims it cannot prove.
   remains unchanged (Rush validates its own bootstrap files); the independent
   Phase 4 wrapper tests cover the entrypoint boundary before installs.
   The worker and dependency use `uv` from the checksummed toolchain fixture
-  to run a pinned CPython and [the stdlib-only ownership probe](../test/fixtures/rush-consumer-temp.py).
+  to run a pinned CPython and [the stdlib-only ownership probe](../../test/fixtures/rush-consumer-temp.py).
   They also write, rename and clean up files in the workspace, home cache,
   Rush temp and system temp. No host Python, pytest, client code or token.
 - The archived v0.11.0 baseline (`91e60f74d2dc3c10d0838325003db1ac77121df3`;
@@ -504,7 +502,7 @@ consumer command and a separate integration gate for claims it cannot prove.
   `9b4981b7a139148af0f6889cba06c95ca2c81eb5`. The branch uses the production
   Git-mode Validate implementation through the SDK; no exposed host port,
   externally supplied credentials, registry operations or writable Git remote.
-- [PR CI](../.github/workflows/ci.yml) adds one separate 12-minute-bounded
+- [PR CI](../../.github/workflows/ci.yml) adds one separate 12-minute-bounded
   provider-off smoke with read-only permissions, no persisted checkout
   credential, and only the positive path. It keeps existing direct non-root
   npm tests. The archived baseline, local compatibility matrix and Git control
@@ -524,9 +522,9 @@ consumer command and a separate integration gate for claims it cannot prove.
 **Model: GPT-6.2 Sol, high reasoning.** Deliverable: a runnable guide an
 operator can follow without client-specific knowledge.
 
-- [x] Update the [toolchain guide](../docs/rush-toolchain.md),
-  [mixed-language tutorial](../docs/tutorial/15-mixed-node-python-toolchain.md),
-  [metadata reference](../docs/metadata.md) and relevant package-only guide;
+- [x] Update the [toolchain guide](../../docs/rush-toolchain.md),
+  [mixed-language tutorial](../../docs/tutorial/15-mixed-node-python-toolchain.md),
+  [metadata reference](../../docs/metadata.md) and relevant package-only guide;
   include the exact tested identity-only YAML and an example retaining a
   v1 consumer's existing checksummed downloads. Show how to prove identity,
   ownership and writes **inside a project command**, run the explicit dry
@@ -545,17 +543,17 @@ operator can follow without client-specific knowledge.
   `schemas/<version>/` snapshot, versioned IDs, current documentation links,
   README, examples, Action/module pins, provenance identity and verifier
   fixtures, launcher checksum manifest, site versions and workflow defaults
-  per [release precedent](completed/2026-12-11-0436_PREPARE_V0_10_2_RELEASE_METADATA.md).
+  per [release precedent](2026-12-11-0436_PREPARE_V0_10_2_RELEASE_METADATA.md).
   Preserve old schemas/checksums; do not bump Dagger or unrelated dependencies
   just to deliver the feature. Future release URLs are not published evidence.
-- [x] Add/refresh [documentation tests](../test/documentation-contract.test.ts)
+- [x] Add/refresh [documentation tests](../../test/documentation-contract.test.ts)
   so the actual tutorial YAML, commands and navigation are checked. Register
   new docs in both site trees. Run clean website installs, `npm run site:check`,
   `npm run site:build`, and `npm run site:docusaurus:check`; verify the
   versioned schema and previous docs snapshot.
 - [x] Rerun the documented steps with the exact example against the local
   candidate and verify the receipt/manifest.
-- [ ] Confirm the same commands as an ordinary host user with already
+- [x] Confirm the same commands as an ordinary host user with already
   configured engine access. This workspace's engine socket is restricted;
   do not change its permissions to make this assertion pass. The read-only
   hosted PR job or an equivalent non-root Dagger client remains the gate.
@@ -565,9 +563,9 @@ operator can follow without client-specific knowledge.
 - The owner confirmed `v0.12.0` on 2026-12-11. No matching local or remote
   Git tag existed when checked. Version agreement is not authorization to
   publish; the public URLs are candidate references until Phase 8.
-- Added the [v0.12.0 upgrade and rollback guide](../docs/upgrade-v0.12.0.md)
-  to both sites, with the [exact mixed-language example](../docs/tutorial/15-mixed-node-python-toolchain.md)
-  and a credential-free provider-off check. The [toolchain guide](../docs/rush-toolchain.md)
+- Added the [v0.12.0 upgrade and rollback guide](../../docs/upgrade-v0.12.0.md)
+  to both sites, with the [exact mixed-language example](../../docs/tutorial/15-mixed-node-python-toolchain.md)
+  and a credential-free provider-off check. The [toolchain guide](../../docs/rush-toolchain.md)
   also documents the separately tested zero-download opt-in.
 - Compared the frozen v0.11.0 docs and sidebar against an independent
   isolated generation from the tag `91e60f74d2dc3c10d0838325003db1ac77121df3`.
@@ -602,32 +600,32 @@ operator can follow without client-specific knowledge.
 **Model: GPT-6.2 Astra, high reasoning, fresh reviewer.** Deliverable: a
 released, verifiable path, not just a green PR or a future-version example.
 
-- [ ] Compare the final candidate and observable behavior with v0.11.0.
+- [x] Compare the final candidate and observable behavior with v0.11.0.
   Review all matrix rows, authority of the original source, cold/warm caches,
   legacy references, ownership/modes, auth boundaries, rollback and whether
   docs promise more than the tests prove. Record findings by severity,
   correct blockers and rerun affected controls; do not approve your own
   unverified fixes.
-- [ ] When release work is authorized, qualify the **final metadata-bearing
+- [x] When release work is authorized, qualify the **final metadata-bearing
   commit**: normal CI, clean self-check, new consumer/restore proofs, existing
-  [release smoke](../.github/workflows/release-smoke.yml) on PR ref with
+  [release smoke](../../.github/workflows/release-smoke.yml) on PR ref with
   `target_ref=<SHA>`, `expected_commit=<SHA>`, `verify_release_asset=false`,
-  plus the existing protected [OCI acceptance](../.github/workflows/oci-acceptance.yml)
+  plus the existing protected [OCI acceptance](../../.github/workflows/oci-acceptance.yml)
   on the same ref/SHA. Verify every job and disposable registry cleanup.
   No new registry privilege for the credential-free consumer example.
-- [ ] With release-owner approval, merge; verify the actual main SHA. If it
+- [x] With release-owner approval, merge; verify the actual main SHA. If it
   differs, qualify that SHA before creating an annotated, immutable version
   tag. Publish the release with notes/upgrade guide and launcher bytes from
   that tag. Verify Pages, public schema, public launcher SHA-256 against the
   tag/manifest/asset and a post-tag remote smoke with
   `verify_release_asset=true`, including the new identity assertions.
-- [ ] Prepare the English client reply **after** tagged proof: exact tag and
+- [x] Prepare the English client reply **after** tagged proof: exact tag and
   guide, supported Dagger pair, tested YAML, command, expected UID/GID and
   planned artifact; distinguish their runtime identity from Rush's, with no
   assertion that we ran their private suite. Owner sends or separately
   authorizes sending. Record run URLs, SHAs, checksum, safe results and
   cleanup; archive this task in a separate task-only change per
-  [task conventions](../.ai/rules/TasksFiles.md).
+  [task conventions](../../.ai/rules/TasksFiles.md).
 
 ### Phase 8 local review — working tree against v0.11.0
 
@@ -638,7 +636,7 @@ not approval of a release SHA. These are the findings against the pre-fix candid
   The provider parser accepts `cache.paths: [deps, deps/lib]`. On GNU tar,
   produce an archive from a tree containing `deps/lib/package` with the
   v0.11.0 writer and those two operands. The v0.11.0 restore exits 0; the
-  [candidate restore](../src/rush-cache/resolve-plan.ts) on the same bytes
+  [candidate restore](../../src/rush-cache/resolve-plan.ts) on the same bytes
   exits 2 (`deps/lib: Not found in archive`) before Rush install. Confirmed
   on host GNU tar 1.35 and the pinned Debian base's GNU tar 1.34. It also
   affects newly written archives. Test old-writer → candidate-reader and
@@ -647,7 +645,7 @@ not approval of a release SHA. These are the findings against the pre-fix candid
   extract the entire archive. Verify contents, not just tar's exit status.
   Keep the old image name/tag usable by projects that did not opt in.
 - [x] **High — classify registry errors by operation, not arbitrary text.**
-  The shared [cache-miss classifier](../src/registry/missing-image.ts) returns
+  The shared [cache-miss classifier](../../src/registry/missing-image.ts) returns
   false for a missing `rush-install-nonroot-v1-1001-403:v1` with the
   diagnostic ending `: not found` but true for the same miss with GID 1002.
   Conversely, it returns true for `GET .../blobs/sha256:...: 404 Not Found`.
@@ -658,14 +656,14 @@ not approval of a release SHA. These are the findings against the pre-fix candid
   publication for the negatives. The two classifier results were reproduced
   directly; no corrupt registry or live overwrite was needed to show them.
 - [x] **Medium — make the host-side qualification observable.** The non-root
-  check in [PR CI](../.github/workflows/ci.yml) is in the direct Node test
+  check in [PR CI](../../.github/workflows/ci.yml) is in the direct Node test
   job, not the separate Dagger consumer job. Check the host effective UID
   in the step that launches the Dagger consumer, as well as retaining the
   existing in-container assertions. A green local smoke from a root host is
   not sufficient; leave the Phase 7 checkbox open until the hosted or
   equivalent ordinary-user run succeeds.
-- [x] **Docs — align the [provider tutorial](../docs/tutorial/04-provider-artifacts.md)
-  with the [provider reference](../docs/providers.md).** Changing only
+- [x] **Docs — align the [provider tutorial](../../docs/tutorial/04-provider-artifacts.md)
+  with the [provider reference](../../docs/providers.md).** Changing only
   `run_as` does not change the bootstrap tag; it changes the install-cache
   image name, not `cache.version`. Explicitly distinguish those two
   coordinates and mention any intentional cache-path migration in the
@@ -686,7 +684,7 @@ workflow, GHCR publication, tag or client notification was part of this review.
 
 ### Phase 8 cache fixes — local regression evidence
 
-- The [archive regression](../test/scripts/run-rush-cache-archive.mjs)
+- The [archive regression](../../test/scripts/run-rush-cache-archive.mjs)
   runs the v0.11.0 tar writer and the candidate writer against the same
   overlapping declarations. Both restore the expected payload as 1001:1002
   without modifying an unselected sibling. A missing declared child still
@@ -694,9 +692,9 @@ workflow, GHCR publication, tag or client notification was part of this review.
   declarations are still checked for linked roots. Run with
   `dagger --silent run node test/scripts/run-rush-cache-archive.mjs`.
 - Both adapters now pass the requested image coordinate to the
-  [shared classifier](../src/registry/missing-image.ts). Before the fix a
+  [shared classifier](../../src/registry/missing-image.ts). Before the fix a
   real cold pull of an image tagged `403` stopped with the pinned engine's
-  exact-reference `: not found` diagnostic. The [registry matrix](../test/scripts/run-rush-cache-registry.mjs)
+  exact-reference `: not found` diagnostic. The [registry matrix](../../test/scripts/run-rush-cache-registry.mjs)
   covers status-like tags, GID 403 and a bootstrap namespace containing 403;
   its real-install case includes overlapping install-cache paths and checks
   a restored marker before Rush reconciles dependencies. Read failures for
@@ -711,16 +709,16 @@ workflow, GHCR publication, tag or client notification was part of this review.
 
 ### Phase 8 host gate and operator guidance
 
-- The [consumer CI step](../.github/workflows/ci.yml) checks and prints the
+- The [consumer CI step](../../.github/workflows/ci.yml) checks and prints the
   host's effective UID before invoking the existing provider-off smoke. The
-  [workflow test](../test/ci-workflow.test.ts) exercises the actual step body:
+  [workflow test](../../test/ci-workflow.test.ts) exercises the actual step body:
   UID zero or a failed lookup stops before launch, while a positive UID
   reaches the harness and propagates its exit status. Locally, real UID 0
   was refused and UID 65534 reached a stand-in for the command. Neither
   substitutes for a passing ordinary-host Dagger run in Phase 7.
-- The [tutorial](../docs/tutorial/04-provider-artifacts.md) distinguishes
+- The [tutorial](../../docs/tutorial/04-provider-artifacts.md) distinguishes
   bootstrap inputs from the install-cache image name and tag. Its example
-  coordinates are checked against the framework. The [upgrade guide](../docs/upgrade-v0.12.0.md)
+  coordinates are checked against the framework. The [upgrade guide](../../docs/upgrade-v0.12.0.md)
   covers linked cache roots, internal pnpm links and overlapping real paths.
   The frozen v0.11.0 tutorial was not edited.
 - The first PR smoke at `dc278bee27dab89db1572bd2c1030a6b2a366f7e`
@@ -737,3 +735,42 @@ declared non-root user from its *first* invocation, write the files it needs,
 repeat the run with a restored cache where supported, and still obtain the
 correct artifact. A v0.11.0 consumer that does not opt in can upgrade without
 changing configuration, and neither case weakens release or deployment checks.
+
+## Final release qualification and client handoff
+
+- [PR #16](https://github.com/BootstrapLaboratory/rush-delivery/pull/16#issuecomment-7624496979)
+  qualified `a0536ea8b64cfdb5f3b258981d061ac2fea989c2`. The annotated
+  [v0.12.0 tag and release](https://github.com/BootstrapLaboratory/rush-delivery/releases/tag/v0.12.0)
+  point to the separately qualified main merge `1fac6953124c7c61b5f77d926246bb2eda8297a1`;
+  both commits have tree `8cbe646c12544733e52f190d698502e933bc1835`.
+- [Main CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48809469712):
+  503 tests passed; the Dagger CLI host used UID 1001 and the fixture's
+  worker and dependency ran as 1001:1002 on CLI/engine v0.21.12, without
+  changing the host checkout. The clean local Dagger self-check passed
+  503/503; the authenticated disposable registry verified cold/warm reuse,
+  rollback and a second real Rush install/build.
+- [Pre-tag smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48809750568)
+  passed 10/10. [OCI acceptance](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48809744189)
+  passed 3/3. Mixed-package recovery verified zero packages at both
+  coordinates, single-image recovery passed and the eight matrix
+  scenarios each recorded a cleanup re-inspection. In the first attempt,
+  Rush bootstrap hit npm ETARGET while Babel parser 7.29.19 was being
+  published. An empty-cache Rush 5.160.0 install succeeded, and only the
+  failed hosted job was rerun on the same SHA. An extra local rejection
+  probe stalled and was stopped, not counted as a pass; the full equivalent
+  hosted step passed.
+- [Tagged smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48814841275)
+  passed 10/10 using the public release asset where applicable. Downloaded
+  launcher bytes matched the tag, checksum manifest and GitHub asset digest:
+  `778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0`.
+  [Pages](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/48809469829)
+  deployed; both public guides were checked and all ten public v0.12.0
+  schemas matched the tag byte for byte.
+- English client handoff prepared for the owner: use v0.12.0 and
+  CLI/engine v0.21.12; retain the reviewed bootstrap fields and set
+  toolchain v2 plus `run_as: { uid: 1001, gid: 1002 }`. Follow the
+  [mixed-language tutorial](../../docs/tutorial/15-mixed-node-python-toolchain.md)
+  and [upgrade/rollback guide](../../docs/upgrade-v0.12.0.md). Verify the
+  project identity and sole planned package-only artifact at the expected
+  consumer commit. The runtime USER and publication policy do not change.
+  We did not run the client's private pytest suite or contact the client.
