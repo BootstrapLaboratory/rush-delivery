@@ -76,7 +76,7 @@ async function main() {
           GH_HOST: "github.com",
         },
         encoding: "utf8",
-          timeout: 20000,
+        timeout: 20000,
         killSignal: "SIGKILL",
         maxBuffer: 1024 * 1024,
       },

@@ -35,7 +35,7 @@
           "name": {
             "not": {
               "anyOf": [
-                { "pattern": "^-|\\s" },
+                { "type": "string", "pattern": "^-|\\s" },
                 {
                   "enum": [
                     "prototype",
