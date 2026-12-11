@@ -7,7 +7,7 @@ on:
       target_ref:
         description: Released tag or immutable ref to verify.
         required: true
-        default: v0.11.0
+        default: v0.12.0
         type: string
       expected_commit:
         description: Expected full peeled commit SHA for target_ref.
@@ -45,6 +45,8 @@ jobs:
           version: v0.21.12
       - name: Verify the remote package-only handoff and managed Deploy refusal
         run: bash test/scripts/run-package-only-release-smoke.sh
+      - name: Verify unprivileged Rush execution against the exact remote module
+        run: bash test/scripts/run-rush-toolchain-engine.sh --consumer release
 
   private-recovery:
     name: ${{ inputs.target_ref }} / live private recovery

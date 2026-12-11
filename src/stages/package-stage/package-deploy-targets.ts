@@ -110,7 +110,13 @@ export async function packageSelectedTargets(
     ));
   const needsRushInstall = packagePlansRequireRushInstall(packagePlans);
   const container = needsRushInstall
-    ? installRush(await prepareRushContainer(repo))
+    ? installRush(
+        await prepareRushContainer(
+          repo,
+          {},
+          options.frameworkMetadataRepo ?? repo,
+        ),
+      )
     : prepareRushWorkspaceContainer(repo);
   const result = await executePackagePlans(
     options.frameworkMetadataRepo ?? repo,

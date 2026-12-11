@@ -1,7 +1,7 @@
 # Rush Delivery Documentation
 
-These docs track v0.11.0. If you're viewing a candidate preview before
-publication, use v0.10.2 in the version selector for production.
+These docs track v0.12.0. If you're viewing a candidate preview before
+publication, use v0.11.0 in the version selector for production.
 
 Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
@@ -25,6 +25,7 @@ extension surface for validation, packaging, deployment, caches, and toolchains.
   worktree data before Dagger uploads it, with tested inclusion and recovery.
 - [Project-owned Rush toolchain](rush-toolchain.md): safely add digest-pinned,
   checksummed executables to every Rush lifecycle.
+- [Upgrade to v0.12.0](upgrade-v0.12.0.md): upgrade from v0.11.0 and optionally run Rush under explicit non-root IDs.
 - [Upgrade to v0.11.0](upgrade-v0.11.0.md): upgrade from v0.10.0 or v0.10.2 and opt in to customer-distributed images.
 - [Upgrade to v0.10.2](upgrade-v0.10.2.md): target-based OCI recovery and isolated Action inputs.
 - [Package-only OCI images in a mixed repo](tutorial/oci-application-images/09-package-only-images.md):
@@ -47,7 +48,7 @@ extension surface for validation, packaging, deployment, caches, and toolchains.
 - [Environment-selected OCI profiles](tutorial/oci-application-images/08-environment-profiles.md):
   route one provider definition to staging and production repositories.
 - [Mixed Node/Python toolchain](tutorial/15-mixed-node-python-toolchain.md):
-  install and cache a pinned Python package manager before Rush commands.
+  run a Python ownership test from Rush before packaging a customer image.
 - [Development](development.md): maintainer checks, website build notes, and
   generated documentation inputs.
 - [AI architecture](../.ai/architecture.md): high-level design map for future
@@ -62,7 +63,7 @@ contract. These docs explain intent and usage; schemas define file shape.
 Published schemas are available from the documentation site:
 
 - `https://bootstraplaboratory.github.io/rush-delivery/schemas/<schema>.schema.json`
-- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/<schema>.schema.json`
+- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/<schema>.schema.json`
 
 Use exact versioned schema URLs in project metadata editor hints so older
 projects keep the schema contract they were written against. The root

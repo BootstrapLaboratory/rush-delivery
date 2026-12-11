@@ -325,9 +325,14 @@ test("mixed fixture and workflows keep live writes isolated from release smoke",
     ]);
     const smoke = workflow("release-smoke.yml");
     assert.deepEqual(smoke.permissions, { contents: "read" });
-    assert.equal(
-      smoke.jobs["package-only-module"].steps.at(-1).run,
-      "bash test/scripts/run-package-only-release-smoke.sh",
+    assert.deepEqual(
+      smoke.jobs["package-only-module"].steps.flatMap(
+        ({ run }: { run?: string }) => (run === undefined ? [] : [run]),
+      ),
+      [
+        "bash test/scripts/run-package-only-release-smoke.sh",
+        "bash test/scripts/run-rush-toolchain-engine.sh --consumer release",
+      ],
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });

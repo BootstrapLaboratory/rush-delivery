@@ -2,6 +2,7 @@ import { parse as parseYaml } from "yaml";
 
 import { assertKnownKeys } from "../metadata/parse-utils.ts";
 import type {
+  RushExecutionIdentity,
   RushToolchainDefinition,
   RushToolchainDownload,
   RushToolchainDownloadFormat,
@@ -12,6 +13,44 @@ const BASE_IMAGE_PATTERN =
 const DESTINATION_PATTERN = /^\/usr\/local\/bin\/[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/u;
+
+const LEGACY_VERSION = "rush-delivery-rush-toolchain/v1";
+const NON_ROOT_VERSION = "rush-delivery-rush-toolchain/v2";
+const MAX_EXECUTION_ID = 2147483647;
+
+function parseExecutionId(rawValue: unknown, field: "uid" | "gid"): number {
+  if (
+    typeof rawValue !== "number" ||
+    !Number.isInteger(rawValue) ||
+    rawValue < 1 ||
+    rawValue > MAX_EXECUTION_ID
+  ) {
+    throw new Error(
+      `Rush toolchain run_as.${field} must be an integer from 1 to ${MAX_EXECUTION_ID}.`,
+    );
+  }
+  return rawValue;
+}
+
+function parseExecutionIdentity(rawValue: unknown): RushExecutionIdentity {
+  if (
+    typeof rawValue !== "object" ||
+    rawValue === null ||
+    Array.isArray(rawValue)
+  ) {
+    throw new Error("Rush toolchain run_as must define a mapping.");
+  }
+
+  assertKnownKeys(
+    rawValue as Record<string, unknown>,
+    ["uid", "gid"],
+    "Rush toolchain run_as",
+  );
+  return {
+    uid: parseExecutionId("uid" in rawValue ? rawValue.uid : undefined, "uid"),
+    gid: parseExecutionId("gid" in rawValue ? rawValue.gid : undefined, "gid"),
+  };
+}
 
 function parseRequiredString(rawValue: unknown, name: string): string {
   if (typeof rawValue !== "string" || rawValue.length === 0) {
@@ -161,20 +200,23 @@ export function parseRushToolchain(contents: string): RushToolchainDefinition {
     throw new Error("Rush toolchain metadata must define a top-level mapping.");
   }
 
-  assertKnownKeys(
-    parsedValue as Record<string, unknown>,
-    ["base_image", "downloads", "platform", "version"],
-    "Rush toolchain metadata",
-  );
   const version = parseRequiredString(
     "version" in parsedValue ? parsedValue.version : undefined,
     "Rush toolchain version",
   );
-  if (version !== "rush-delivery-rush-toolchain/v1") {
+  if (version !== LEGACY_VERSION && version !== NON_ROOT_VERSION) {
     throw new Error(
-      'Rush toolchain version must be "rush-delivery-rush-toolchain/v1".',
+      `Rush toolchain version must be "${LEGACY_VERSION}" or "${NON_ROOT_VERSION}".`,
     );
   }
+  const isNonRoot = version === NON_ROOT_VERSION;
+  const knownKeys = ["base_image", "downloads", "platform", "version"];
+  if (isNonRoot) knownKeys.push("run_as");
+  assertKnownKeys(
+    parsedValue as Record<string, unknown>,
+    knownKeys,
+    "Rush toolchain metadata",
+  );
 
   const baseImage = parseRequiredString(
     "base_image" in parsedValue ? parsedValue.base_image : undefined,
@@ -196,12 +238,15 @@ export function parseRushToolchain(contents: string): RushToolchainDefinition {
 
   const rawDownloads =
     "downloads" in parsedValue ? parsedValue.downloads : undefined;
+  const minDownloads = isNonRoot ? 0 : 1;
   if (
     !Array.isArray(rawDownloads) ||
-    rawDownloads.length < 1 ||
+    rawDownloads.length < minDownloads ||
     rawDownloads.length > 16
   ) {
-    throw new Error("Rush toolchain downloads must contain 1 to 16 records.");
+    throw new Error(
+      `Rush toolchain downloads must contain ${minDownloads} to 16 records.`,
+    );
   }
   const downloads = rawDownloads.map(parseDownload);
   const destinations = new Set<string>();
@@ -214,10 +259,21 @@ export function parseRushToolchain(contents: string): RushToolchainDefinition {
     destinations.add(download.destination);
   }
 
-  return {
+  const bootstrap = {
     base_image: baseImage,
     downloads,
     platform,
-    version,
-  };
+  } satisfies Pick<
+    RushToolchainDefinition,
+    "base_image" | "downloads" | "platform"
+  >;
+  return isNonRoot
+    ? {
+        ...bootstrap,
+        version,
+        run_as: parseExecutionIdentity(
+          "run_as" in parsedValue ? parsedValue.run_as : undefined,
+        ),
+      }
+    : { ...bootstrap, version };
 }

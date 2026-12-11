@@ -10,6 +10,8 @@ import {
 } from "../toolchain-images/resolve.ts";
 import { rushToolchainImageSpec } from "../toolchain-images/spec.ts";
 import { loadOptionalRushToolchain } from "../rush-toolchain/load.ts";
+import { rushExecutionPolicy } from "../rush-toolchain/read.ts";
+import { prepareUnprivilegedWorkspace } from "../rush-toolchain/workspace.ts";
 import type { RushToolchainDefinition } from "../model/rush-toolchain.ts";
 
 export const RUSH_WORKDIR = "/workspace";
@@ -26,10 +28,6 @@ const RUSH_INSTALL_ARGS = [
   "--max-install-attempts",
   "1",
 ];
-
-export type RushInstallOptions = {
-  beforeInstallCommand?: string;
-};
 
 export type RushToolchainImageOptions = {
   hostEnv?: Record<string, string>;
@@ -55,35 +53,43 @@ export function prepareRushWorkspaceContainer(repo: Directory): Container {
 export async function prepareRushContainer(
   repo: Directory,
   options: RushToolchainImageOptions = {},
+  metadataRepo: Directory = repo,
 ): Promise<Container> {
-  const definition = await loadOptionalRushToolchain(repo);
+  const definition = await loadOptionalRushToolchain(metadataRepo);
+  const executionPolicy = rushExecutionPolicy(definition);
   const toolchainImage = await resolveToolchainImage(
     rushWorkflowToolchainSpec(definition),
     options,
   );
 
-  return buildResolvedToolchainContainer(toolchainImage)
-    .withDirectory(RUSH_WORKDIR, repo)
-    .withWorkdir(RUSH_WORKDIR);
+  const bootstrap = buildResolvedToolchainContainer(toolchainImage);
+  if (executionPolicy.kind === "non-root") {
+    return prepareUnprivilegedWorkspace(
+      bootstrap,
+      repo,
+      executionPolicy.identity,
+      definition!.downloads.map(({ destination }) => destination),
+    );
+  }
+  return bootstrap.withDirectory(RUSH_WORKDIR, repo).withWorkdir(RUSH_WORKDIR);
 }
 
 export function installRush(
   container: Container,
-  options: RushInstallOptions = {},
+  beforeInstallCommand?: string,
 ): Container {
-  if (options.beforeInstallCommand !== undefined) {
+  if (beforeInstallCommand) {
     return container.withExec(
       [
         "bash",
         "-lc",
-        `${options.beforeInstallCommand} && ${RUSH_INSTALL_ARGS.join(" ")}`,
+        beforeInstallCommand + ' && exec "$@"',
+        "rush-install",
+        ...RUSH_INSTALL_ARGS,
       ],
-      {
-        expand: false,
-      },
+      { expand: false },
     );
   }
-
   return container.withExec(RUSH_INSTALL_ARGS, {
     expand: false,
   });

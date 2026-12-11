@@ -13,6 +13,8 @@ import {
   buildGithubRushCacheResolvePlan,
   buildRushCacheArchiveCommand,
   buildRushCacheRestoreCommand,
+  RUSH_CACHE_ARCHIVE_INPUT,
+  RUSH_CACHE_ARCHIVE_OUTPUT,
   isMissingRushCacheImageError,
   shouldPublishRushCache,
 } from "../src/rush-cache/resolve-plan.ts";
@@ -21,6 +23,7 @@ import {
   normalizeRushCacheSpec,
   RUSH_CACHE_TAG_PATTERN,
   rushCacheTag,
+  rushCacheImageName,
 } from "../src/rush-cache/spec.ts";
 
 function fakeDirectory(files: Record<string, string>): Directory {
@@ -304,18 +307,57 @@ test("fails when GitHub Rush cache repository is not owner/repo", () => {
   );
 });
 
-test("builds Rush cache archive and restore commands", () => {
-  assert.equal(
-    buildRushCacheArchiveCommand([
-      "common/temp/node_modules",
-      "common/temp/pnpm-store",
-    ]),
-    "set -euo pipefail && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C '/workspace' -cf - 'common/temp/node_modules' 'common/temp/pnpm-store' | gzip -9 -n > '/tmp/rush-cache.tar.gz' && printf '[rush-cache] created archive size: %s bytes\\n' \"$(stat -c %s '/tmp/rush-cache.tar.gz')\"",
+test("isolates cache images by both execution IDs without changing even a maximum-length tag", () => {
+  const config = { version: "a".repeat(128), paths: ["common/temp"] };
+  for (const [identity, name] of [
+    [undefined, "rush-install"],
+    [{ uid: 1, gid: 23 }, "rush-install-nonroot-v1-1-23"],
+    [{ uid: 12, gid: 3 }, "rush-install-nonroot-v1-12-3"],
+    [
+      { uid: 2147483647, gid: 2147483647 },
+      "rush-install-nonroot-v1-2147483647-2147483647",
+    ],
+  ] as const) {
+    const spec = buildRushCacheSpec({ config, identity });
+    assert.equal(rushCacheImageName(normalizeRushCacheSpec(spec)), name);
+    assert.equal(rushCacheTag(spec), config.version);
+  }
+});
+
+test("archive and restore use distinct paths and literal, scoped members", () => {
+  const paths = ["common/temp/node_modules", "-literal"];
+  const pack = buildRushCacheArchiveCommand(paths);
+  const unpack = buildRushCacheRestoreCommand(paths);
+  assert.ok(
+    pack.includes(RUSH_CACHE_ARCHIVE_OUTPUT) &&
+      !pack.includes(RUSH_CACHE_ARCHIVE_INPUT),
   );
-  assert.equal(
-    buildRushCacheRestoreCommand(),
-    "set -euo pipefail && printf '[rush-cache] restore archive size: %s bytes\\n' \"$(stat -c %s '/tmp/rush-cache.tar.gz')\" && tar -xzf '/tmp/rush-cache.tar.gz' -C '/workspace'",
+  assert.ok(
+    unpack.includes(RUSH_CACHE_ARCHIVE_INPUT) &&
+      !unpack.includes(RUSH_CACHE_ARCHIVE_OUTPUT),
   );
+  for (const command of [pack, unpack])
+    assert.ok(command.includes("-- 'common/temp/node_modules' '-literal'"));
+  assert.match(pack, /--owner=0 --group=0 --numeric-owner/);
+  assert.match(unpack, /--no-same-owner/);
+  for (const path of [
+    ".",
+    "./",
+    "././",
+    "../cache",
+    "a/../b",
+    "/home",
+    "a\0b",
+  ]) {
+    assert.throws(
+      () => buildRushCacheArchiveCommand([path]),
+      /inside the checkout/,
+    );
+    assert.throws(
+      () => buildRushCacheRestoreCommand([path]),
+      /inside the checkout/,
+    );
+  }
 });
 
 test("fails when building a Rush cache archive command without paths", () => {
@@ -323,6 +365,34 @@ test("fails when building a Rush cache archive command without paths", () => {
     () => buildRushCacheArchiveCommand([]),
     /requires at least one path/,
   );
+});
+
+test("overlapping declarations are archived once and restored most-specific first", () => {
+  const paths = [
+    "deps/",
+    "deps/lib",
+    "deps/lib/file",
+    "deps2",
+    "./nested",
+    "deps/./alias",
+  ];
+  const pack = buildRushCacheArchiveCommand(paths);
+  const unpack = buildRushCacheRestoreCommand(paths);
+  assert.ok(
+    pack.includes("-- 'deps' 'deps2' './nested' 'deps/./alias' | gzip"),
+  );
+  assert.ok(
+    unpack.includes(
+      "-- 'deps/lib/file' 'deps/./alias' 'deps/lib' './nested' 'deps2' 'deps'",
+    ),
+  );
+  for (const command of [pack, unpack]) {
+    assert.ok(
+      command.includes(
+        "for member in " + paths.map((p) => "'" + p + "'").join(" "),
+      ),
+    );
+  }
 });
 
 test("builds a GitHub Rush cache resolve plan from provider metadata", () => {
@@ -388,14 +458,28 @@ providers:
 });
 
 test("detects missing Rush cache image errors without hiding auth failures", () => {
+  const image = { registry: "ghcr.io", imagePath: "fixtures/cache", tag: "v1" };
   assert.equal(
-    isMissingRushCacheImageError(new Error("manifest unknown")),
+    isMissingRushCacheImageError(new Error("manifest unknown"), image),
     true,
   );
   assert.equal(
-    isMissingRushCacheImageError(new Error("pull access denied")),
+    isMissingRushCacheImageError(new Error("pull access denied"), image),
     false,
   );
+  for (const failure of [
+    "unexpected response: 401 unauthorized: manifest unknown",
+    "denied: registry resource not found",
+    "failed to fetch anonymous token: 404 Not Found",
+    "dial tcp: host not found",
+    "connect: connection refused",
+    "invalid layer 404 bytes",
+  ]) {
+    assert.equal(
+      isMissingRushCacheImageError(new Error(failure), image),
+      false,
+    );
+  }
 });
 
 test("parses supported Rush cache options", () => {

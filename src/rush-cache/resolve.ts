@@ -1,4 +1,5 @@
 import { dag, type Container, type Secret } from "@dagger.io/dagger";
+import { installRush } from "../rush/container.ts";
 
 import type {
   RushCacheProvider,
@@ -13,7 +14,9 @@ import {
   buildGithubRushCacheResolvePlan,
   isMissingRushCacheImageError,
   RUSH_CACHE_ARCHIVE_IMAGE_PATH,
-  RUSH_CACHE_ARCHIVE_WORK_PATH,
+  RUSH_CACHE_ARCHIVE_INPUT,
+  RUSH_CACHE_ARCHIVE_OUTPUT,
+  RUSH_CACHE_OUTPUT_DIR,
   shouldPublishRushCache,
 } from "./resolve-plan.ts";
 
@@ -36,14 +39,17 @@ export type ResolvedRushInstallCache = RushCacheResolution & {
   registryAuth?: RegistryAuth;
 };
 
-function withRushCacheArchive(
-  container: Container,
-  cacheContainer: Container,
+export function installResolvedRushCache(
+  resolution: ResolvedRushInstallCache,
 ): Container {
-  return container.withFile(
-    RUSH_CACHE_ARCHIVE_WORK_PATH,
-    cacheContainer.file(RUSH_CACHE_ARCHIVE_IMAGE_PATH),
-  );
+  if (!resolution.cacheHit) return installRush(resolution.container);
+  // Rush may rename an entire restored node_modules into its recycler. On an
+  // overlay filesystem a directory in a lower layer cannot always be renamed
+  // (EXDEV). Extract and run the real installer in ONE filesystem transaction.
+  return installRush(
+    resolution.container,
+    buildRushCacheRestoreCommand(resolution.paths),
+  ).withoutMount(RUSH_CACHE_ARCHIVE_INPUT);
 }
 
 export async function resolveRushInstallCache(
@@ -58,7 +64,7 @@ export async function resolveRushInstallCache(
       return {
         cacheHit: false,
         container,
-        paths: [...options.providers.cache.paths],
+        paths: spec.paths,
         publish: false,
         provider,
         spec,
@@ -101,17 +107,19 @@ async function resolveGithubRushInstallCache(
 
     return {
       cacheHit: true,
-      container: withRushCacheArchive(container, cacheContainer),
-      paths: [...options.providers.cache.paths],
+      container: container.withMountedFile(
+        RUSH_CACHE_ARCHIVE_INPUT,
+        cacheContainer.file(RUSH_CACHE_ARCHIVE_IMAGE_PATH),
+      ),
+      paths: spec.paths,
       publish: shouldPublishRushCache(options.policy),
       provider: "github",
       reference: plan.reference,
       registryAuth,
-      restoreCommand: buildRushCacheRestoreCommand(),
       spec,
     };
   } catch (error) {
-    if (!isMissingRushCacheImageError(error)) {
+    if (!isMissingRushCacheImageError(error, plan.reference)) {
       throw error;
     }
 
@@ -120,7 +128,7 @@ async function resolveGithubRushInstallCache(
     return {
       cacheHit: false,
       container,
-      paths: [...options.providers.cache.paths],
+      paths: spec.paths,
       publish: shouldPublishRushCache(options.policy),
       provider: "github",
       reference: plan.reference,
@@ -143,11 +151,17 @@ export async function publishResolvedRushInstallCache(
     return undefined;
   }
 
+  const identity = resolution.spec.identity;
   const archiveFile = installedContainer
+    .withMountedDirectory(
+      RUSH_CACHE_OUTPUT_DIR,
+      dag.directory(),
+      identity ? { owner: `${identity.uid}:${identity.gid}` } : {},
+    )
     .withExec(["bash", "-lc", buildRushCacheArchiveCommand(resolution.paths)], {
       expand: false,
     })
-    .file(RUSH_CACHE_ARCHIVE_WORK_PATH);
+    .file(RUSH_CACHE_ARCHIVE_OUTPUT);
   const cacheImage = dag
     .container()
     .withRegistryAuth(
@@ -159,7 +173,9 @@ export async function publishResolvedRushInstallCache(
       "org.opencontainers.image.source",
       `https://github.com/${resolution.reference.repository}`,
     )
-    .withFile(RUSH_CACHE_ARCHIVE_IMAGE_PATH, archiveFile);
+    .withFile(RUSH_CACHE_ARCHIVE_IMAGE_PATH, archiveFile, {
+      permissions: 0o644,
+    });
 
   const publishedReference = await cacheImage.publish(
     resolution.reference.reference,

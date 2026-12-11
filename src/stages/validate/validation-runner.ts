@@ -10,6 +10,7 @@ import type {
 import { validationTargetDefinitionPath } from "./metadata-paths.ts";
 import { loadValidationTargetDefinition } from "./load-validation-metadata.ts";
 import { logSubsection } from "../../logging/sections.ts";
+import { assertRushHomeProjection } from "../../rush-toolchain/home.ts";
 
 export type ValidationMetadataRunResult = {
   container: Container;
@@ -225,6 +226,13 @@ export async function runValidationMetadataStage(
   let nextContainer = container;
 
   for (const validationTarget of validationTargets) {
+    for (const step of validationTarget.steps) {
+      await assertRushHomeProjection(
+        repo,
+        container,
+        step.kind === "command" ? step.env : step.service.env,
+      );
+    }
     nextContainer = await runValidationTarget(nextContainer, validationTarget);
   }
 

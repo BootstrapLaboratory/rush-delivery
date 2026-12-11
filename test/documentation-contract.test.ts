@@ -31,11 +31,14 @@ import { normalizeCredentialFreeRepositoryLocator } from "../src/source/reposito
 import { buildSuccessfulDeployTargetResult } from "../src/stages/deploy/artifact-handoff.ts";
 import { getRequiredRepoRelativeHostPathSource } from "../src/stages/deploy/runtime-env.ts";
 import { parsePackageManifest } from "../src/stages/package-stage/package-manifest.ts";
+import { parseRushToolchain } from "../src/rush-toolchain/parse.ts";
+import { rushCacheImageName, rushCacheTag } from "../src/rush-cache/spec.ts";
+import { createHash } from "node:crypto";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
-const currentRelease = "v0.11.0";
-const previousRelease = "v0.10.2";
+const currentRelease = "v0.12.0";
+const previousRelease = "v0.11.0";
 const daggerVersion = "v0.21.12";
 
 type MarkdownFence = {
@@ -420,7 +423,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const archivedVersions = JSON.parse(
     await readRepoFile("docs-versions/versions.json"),
   ) as string[];
-  assert.deepEqual(archivedVersions.slice(0, 2), [previousRelease, "v0.10.1"]);
+  assert.deepEqual(archivedVersions.slice(0, 2), [previousRelease, "v0.10.2"]);
   assert.ok(!archivedVersions.includes(currentRelease));
   assert.deepEqual(
     extractStringArrayConstant(docusaurusConfig, "archivedDocsVersions"),
@@ -450,11 +453,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   );
   assert.match(
     packageImageSource,
-    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.11\.0/u,
+    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.12\.0/u,
   );
   assert.match(
     packageImageSource,
-    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.11\.0/u,
+    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.12\.0/u,
   );
 
   const cosignSource = await readRepoFile("src/application-images/cosign.ts");
@@ -514,6 +517,105 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
       "u",
     ),
   );
+});
+
+test("the provider tutorial uses the install-cache coordinates selected by the framework", async () => {
+  const tutorial = await readRepoFile("docs/tutorial/04-provider-artifacts.md");
+  const reference = await readRepoFile("docs/providers.md");
+  const example = extractMarkdownFences(tutorial).find(
+    ({ language, body }) => language === "yaml" && body.startsWith("cache:"),
+  );
+  assert.ok(example);
+  const { cache } = parseYaml(example.body);
+  for (const identity of [undefined, { uid: 1001, gid: 1002 }]) {
+    const spec = { ...cache, identity };
+    const coordinate = `\`${rushCacheImageName(spec)}:${rushCacheTag(spec)}\``;
+    assert.ok(tutorial.includes(coordinate), coordinate);
+    assert.ok(reference.includes(coordinate), coordinate);
+  }
+});
+
+test("the documented run_as configurations, probe and packaging command match the public fixture", async () => {
+  const guide = await readRepoFile("docs/rush-toolchain.md");
+  const tutorial = await readRepoFile(
+    "docs/tutorial/15-mixed-node-python-toolchain.md",
+  );
+  const yaml = (markdown: string) => {
+    const example = extractMarkdownFences(markdown).find(
+      ({ language, body }) =>
+        language === "yaml" && body.includes("rush-toolchain/v2"),
+    );
+    assert.ok(example);
+    return example.body;
+  };
+  const schema = await readRepoFile(
+    `schemas/${currentRelease}/rush-toolchain.schema.json`,
+  );
+  const validate = new Ajv2020().compile(JSON.parse(schema) as AnySchema);
+  const minimal = yaml(guide);
+  const uv = yaml(tutorial);
+  const fixture = await readRepoFile(
+    "test/fixtures/rush-toolchain-run-as.yaml",
+  );
+  const legacy = await readRepoFile("test/fixtures/rush-toolchain.yaml");
+  for (const source of [minimal, uv]) {
+    assert.ok(validate(parseYaml(source)), JSON.stringify(validate.errors));
+  }
+  assert.deepEqual(parseRushToolchain(minimal), parseRushToolchain(fixture));
+  assert.deepEqual(parseRushToolchain(uv), {
+    ...parseRushToolchain(legacy),
+    version: "rush-delivery-rush-toolchain/v2",
+    run_as: { uid: 1001, gid: 1002 },
+  });
+  const fences = extractMarkdownFences(tutorial);
+  assert.equal(
+    fences.find(({ language }) => language === "python")?.body,
+    await readRepoFile("test/fixtures/rush-consumer-temp.py"),
+  );
+  const harness = await readRepoFile(
+    "test/scripts/run-rush-consumer-engine.mjs",
+  );
+  const command = fences.find(({ body }) =>
+    body.includes("call build-and-package-oci-artifacts"),
+  )?.body;
+  assert.ok(command?.includes("call validate-metadata-contract --repo=."));
+  for (const flag of [
+    "--targets-json='[\"matrix-worker\"]'",
+    "--application-image-provider=off",
+    "--dry-run=true",
+    "--repo=.",
+  ]) {
+    assert.ok(command?.includes(flag));
+    assert.ok(harness.includes(flag.replaceAll("'", "")), flag);
+  }
+  const python = fences
+    .find(({ body }) => body.includes("uv -q run"))
+    ?.body.trim();
+  assert.ok(
+    python &&
+      (
+        await readRepoFile("test/scripts/lib/rush-consumer-fixture.mjs")
+      ).includes(python),
+  );
+  assert.ok(guide.includes("upgrade-v0.12.0.md"));
+  const manifest = JSON.parse(
+    await readRepoFile("github-action/launcher-checksums.json"),
+  ) as { bundled: string; sha256: Record<string, string> };
+  const digest = createHash("sha256")
+    .update(await readRepoFile("github-action/rush-delivery-local"))
+    .digest("hex");
+  assert.equal(manifest.bundled, currentRelease);
+  assert.equal(manifest.sha256[currentRelease], digest);
+  for (const doc of [
+    "docs/local-copy-source-imports.md",
+    "docs/tutorial/oci-application-images/README.md",
+  ]) {
+    const source = await readRepoFile(doc);
+    assert.ok(
+      source.includes(`/download/${currentRelease}/rush-delivery-local`),
+    );
+    assert.ok(source.includes(digest));
+  }
 });
 
 test("the documented package-only YAML satisfies the exact candidate schema", async () => {

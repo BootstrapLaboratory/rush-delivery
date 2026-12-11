@@ -1,6 +1,6 @@
 # OCI Application Images
 
-Rush Delivery `v0.11.0` packages single-platform OCI images, publishes them,
+Rush Delivery `v0.12.0` packages single-platform OCI images, publishes them,
 and signs and attests the immutable digest. Managed services hand that digest
 to project-owned Deploy code. Use the
 [mixed-repository walkthrough](tutorial/oci-application-images/09-package-only-images.md)
@@ -89,10 +89,10 @@ must agree with the Rush project and Package filename. A managed target also
 requires matching mesh and Deploy metadata. An explicitly marked
 `delivery: package_only` target requires neither and must not appear in the mesh,
 in its dependencies or in Deploy metadata. The complete field constraints are in the immutable
-[`v0.11.0` package-target schema](../schemas/v0.11.0/package-target.schema.json).
+[`v0.12.0` package-target schema](../schemas/v0.12.0/package-target.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/package-target.schema.json
 name: control-plane-api
 artifact:
   kind: oci_image
@@ -147,10 +147,10 @@ Deploy never consumes that tag.
 Providers live only at `.dagger/application-images/providers.yaml`. They are
 independent of source, toolchain-image, Rush-cache, npm, and deployment-platform
 authentication. See the immutable
-[`v0.11.0` provider schema](../schemas/v0.11.0/application-image-providers.schema.json).
+[`v0.12.0` provider schema](../schemas/v0.12.0/application-image-providers.schema.json).
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
@@ -602,7 +602,7 @@ explains which data customers should receive and which evidence stays private.
 ## Manifest Examples
 
 The exact schema is
-[`package-manifest.schema.json`](../schemas/v0.11.0/package-manifest.schema.json).
+[`package-manifest.schema.json`](../schemas/v0.12.0/package-manifest.schema.json).
 All hashes below are synthetic but full length.
 
 ### Legacy filesystem-only manifest
@@ -748,7 +748,7 @@ A planned OCI dry-run result has `artifactImage` and `artifactKind` but omits
 
 Before the first live publication:
 
-- Pin the Action/module and editor schemas to `v0.11.0`.
+- Pin the Action/module and editor schemas to `v0.12.0`.
 - Validate metadata with `validate-metadata-contract`, then run provider-off and
   named-provider dry runs.
 - Use a trusted-TLS registry whose image, signature, and attestation behavior

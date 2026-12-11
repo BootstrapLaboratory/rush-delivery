@@ -9,9 +9,25 @@ export type RushToolchainDownload = {
   url: string;
 };
 
-export type RushToolchainDefinition = {
+type RushToolchainBootstrap = {
   base_image: string;
   downloads: RushToolchainDownload[];
   platform: "linux/amd64";
-  version: "rush-delivery-rush-toolchain/v1";
 };
+
+export type RushExecutionIdentity = Readonly<{
+  uid: number;
+  gid: number;
+}>;
+
+export type RushToolchainDefinition = RushToolchainBootstrap &
+  (
+    | { version: "rush-delivery-rush-toolchain/v1" }
+    | {
+        version: "rush-delivery-rush-toolchain/v2";
+        run_as: RushExecutionIdentity;
+      }
+  );
+
+export type RushExecutionPolicy =
+  { kind: "legacy" } | { kind: "non-root"; identity: RushExecutionIdentity };

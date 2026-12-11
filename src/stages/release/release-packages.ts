@@ -6,6 +6,7 @@ import {
 } from "@dagger.io/dagger";
 
 import { withFreshExecutionCache } from "../../execution/cache-buster.ts";
+import { loadOptionalRushToolchain } from "../../rush-toolchain/load.ts";
 import type { NpmReleaseDefinition } from "../../model/npm-release.ts";
 import type { GitSourcePlan, SourcePlan } from "../../model/source.ts";
 import { formatMetadataContractValidationResult } from "../../metadata/metadata-contract.ts";
@@ -183,15 +184,32 @@ function withGitAuthorIdentity(
   );
 }
 
-function withGitPushAuth(container: Container, auth: GitPushAuth): Container {
+function withGitPushAuth(
+  container: Container,
+  auth: GitPushAuth,
+  owner?: string,
+): Container {
   const tokenSecret = dag.setSecret("rush-delivery-git-push-token", auth.token);
-
-  return container
-    .withNewFile(
-      RELEASE_GIT_ASKPASS_PATH,
-      releaseGitAskpassScript(RELEASE_GIT_USERNAME_ENV, RELEASE_GIT_TOKEN_ENV),
-    )
-    .withExec(["chmod", "0500", RELEASE_GIT_ASKPASS_PATH])
+  const script = releaseGitAskpassScript(
+    RELEASE_GIT_USERNAME_ENV,
+    RELEASE_GIT_TOKEN_ENV,
+  );
+  // Keep the legacy setup intact. The non-root helper is an owner-only
+  // mount outside the checkout, home and shared /tmp; it contains no token.
+  const path = owner
+    ? "/run/rush-delivery-git-askpass"
+    : RELEASE_GIT_ASKPASS_PATH;
+  const helper = owner
+    ? container.withMountedFile(
+        path,
+        dag
+          .directory()
+          .withNewFile("askpass", script, { permissions: 0o500 })
+          .file("askpass"),
+        { owner },
+      )
+    : container.withNewFile(path, script).withExec(["chmod", "0500", path]);
+  return helper
     .withEnvVariable(RELEASE_GIT_REPOSITORY_URL_ENV, auth.repositoryUrl)
     .withExec(
       [
@@ -208,7 +226,7 @@ function withGitPushAuth(container: Container, auth: GitPushAuth): Container {
     )
     .withSecretVariable(RELEASE_GIT_TOKEN_ENV, tokenSecret)
     .withEnvVariable(RELEASE_GIT_USERNAME_ENV, auth.username)
-    .withEnvVariable("GIT_ASKPASS", RELEASE_GIT_ASKPASS_PATH)
+    .withEnvVariable("GIT_ASKPASS", path)
     .withEnvVariable("GIT_TERMINAL_PROMPT", "0");
 }
 
@@ -273,6 +291,7 @@ function runNpmRelease(
   sourcePlan: SourcePlan,
   hostEnv: Record<string, string>,
   dryRun: boolean,
+  owner?: string,
 ): Container {
   logSection("NPM package release");
 
@@ -288,7 +307,7 @@ function runNpmRelease(
   for (const step of buildNpmReleaseExecutionPlan(definition, dryRun)) {
     switch (step.kind) {
       case "git-push-auth": {
-        nextContainer = withGitPushAuth(nextContainer, gitPushAuth!);
+        nextContainer = withGitPushAuth(nextContainer, gitPushAuth!, owner);
         break;
       }
 
@@ -344,13 +363,25 @@ export async function executeNpmPackageRelease(
   sourcePlan: SourcePlan,
   hostEnv: Record<string, string>,
   dryRun: boolean,
+  sourceRepo: Directory,
 ): Promise<string> {
+  const toolchain = dryRun
+    ? undefined
+    : await loadOptionalRushToolchain(sourceRepo);
+  const identity =
+    toolchain?.version === "rush-delivery-rush-toolchain/v2"
+      ? toolchain.run_as
+      : undefined;
+  if (identity && definition.auth.token_env === "HOME") {
+    throw new Error("Rush run_as: HOME cannot carry an npm credential.");
+  }
   await runNpmRelease(
     container,
     definition,
     sourcePlan,
     hostEnv,
     dryRun,
+    identity && `${identity.uid}:${identity.gid}`,
   ).sync();
 
   return JSON.stringify(releaseSummary(definition, dryRun), null, 2);
@@ -443,5 +474,6 @@ export async function releasePackages(
     sourcePlan,
     hostEnv,
     dryRun,
+    sourceRepo,
   );
 }

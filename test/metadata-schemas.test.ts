@@ -415,7 +415,7 @@ test("the complete v0.9.1 schema snapshot remains byte-immutable", async () => {
   );
 });
 
-test("the v0.10.2 schemas stay immutable and v0.11.0 mirrors every current schema", async () => {
+test("the v0.10.2 and v0.11.0 schemas stay immutable", async () => {
   const rootNames = (
     await readdir(path.join(repoRoot, "schemas"), {
       withFileTypes: true,
@@ -434,6 +434,7 @@ test("the v0.10.2 schemas stay immutable and v0.11.0 mirrors every current schem
     rootNames,
   );
   const sum = createHash("sha256");
+  const v011Sum = createHash("sha256");
   for (const schemaName of rootNames) {
     const rootSchema = await readFile(
       path.join(repoRoot, "schemas", schemaName),
@@ -445,15 +446,24 @@ test("the v0.10.2 schemas stay immutable and v0.11.0 mirrors every current schem
     );
     const digest = createHash("sha256").update(snapshotSchema).digest("hex");
     sum.update(digest + "  schemas/v0.10.2/" + schemaName + "\n");
-    const candidateSchema = await readFile(
+    const releasedSchema = await readFile(
       path.join(repoRoot, "schemas/v0.11.0", schemaName),
       "utf8",
     );
-    assert.equal(
-      candidateSchema,
-      rootSchema.replace("/schemas/", "/schemas/v0.11.0/"),
-    );
-    if (schemaName !== "package-target.schema.json") {
+    const v011Digest = createHash("sha256")
+      .update(releasedSchema)
+      .digest("hex");
+    v011Sum.update(v011Digest + "  schemas/v0.11.0/" + schemaName + "\n");
+    if (schemaName !== "rush-toolchain.schema.json") {
+      assert.equal(
+        releasedSchema,
+        rootSchema.replace("/schemas/", "/schemas/v0.11.0/"),
+      );
+    }
+    if (
+      schemaName !== "package-target.schema.json" &&
+      schemaName !== "rush-toolchain.schema.json"
+    ) {
       assert.equal(
         snapshotSchema.replace("/schemas/v0.10.2/", "/schemas/"),
         rootSchema,
@@ -465,6 +475,33 @@ test("the v0.10.2 schemas stay immutable and v0.11.0 mirrors every current schem
     sum.digest("hex"),
     "347807068f0ce477f4706fd93b01a6d69f59a15be644752af91da4ab247446ab",
   );
+  assert.equal(
+    v011Sum.digest("hex"),
+    "e9d4400f867731f9e2829ef773363b687aaacfbd747e84fa0a3b1a4845c034a8",
+  );
+});
+
+test("the complete v0.12.0 schema snapshot matches the root contract except for its IDs", async () => {
+  const entries = (await readdir(path.join(repoRoot, "schemas")))
+    .filter((n) => n.endsWith(".schema.json"))
+    .sort();
+  assert.deepEqual(
+    (await readdir(path.join(repoRoot, "schemas/v0.12.0"))).sort(),
+    entries,
+  );
+  for (const name of entries) {
+    const root = await readFile(path.join(repoRoot, "schemas", name), "utf8");
+    const copy = await readFile(
+      path.join(repoRoot, "schemas/v0.12.0", name),
+      "utf8",
+    );
+    const rootId = JSON.parse(root).$id as string;
+    assert.ok(rootId.endsWith("/schemas/" + name));
+    assert.equal(
+      copy,
+      root.replace(rootId, rootId.replace("/schemas/", "/schemas/v0.12.0/")),
+    );
+  }
 });
 
 test("Package schema and parser agree on explicit OCI-only delivery in YAML", async () => {

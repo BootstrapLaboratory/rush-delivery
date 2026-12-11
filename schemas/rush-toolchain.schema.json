@@ -7,7 +7,10 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": "rush-delivery-rush-toolchain/v1"
+      "enum": [
+        "rush-delivery-rush-toolchain/v1",
+        "rush-delivery-rush-toolchain/v2"
+      ]
     },
     "base_image": {
       "type": "string",
@@ -18,14 +21,42 @@
     },
     "downloads": {
       "type": "array",
-      "minItems": 1,
       "maxItems": 16,
+      "$comment": "Repository validation also requires a unique destination across all records.",
       "items": {
         "$ref": "#/$defs/download"
       }
+    },
+    "run_as": {
+      "type": "object",
+      "required": ["uid", "gid"],
+      "additionalProperties": false,
+      "properties": {
+        "uid": { "$ref": "#/$defs/executionId" },
+        "gid": { "$ref": "#/$defs/executionId" }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "version": { "const": "rush-delivery-rush-toolchain/v2" }
+    }
+  },
+  "then": {
+    "required": ["run_as"]
+  },
+  "else": {
+    "properties": {
+      "downloads": { "type": "array", "minItems": 1 },
+      "run_as": false
     }
   },
   "$defs": {
+    "executionId": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
     "download": {
       "type": "object",
       "required": ["url", "sha256", "format", "destination", "mode"],

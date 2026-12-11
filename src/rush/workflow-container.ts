@@ -1,23 +1,18 @@
 import type { Container, Directory } from "@dagger.io/dagger";
 
-import type { RushCacheProvidersDefinition } from "../model/rush-cache.ts";
 import {
   publishResolvedRushInstallCache,
+  installResolvedRushCache,
   resolveRushInstallCache,
 } from "../rush-cache/resolve.ts";
 import { buildRushCacheSpec } from "../rush-cache/spec.ts";
-import { installRush, prepareRushContainer } from "./container.ts";
+import { prepareRushContainer } from "./container.ts";
+import { loadOptionalRushToolchain } from "../rush-toolchain/load.ts";
 import type { RushProviderOptions } from "./provider-options.ts";
 
 export type RushWorkflowContainerOptions = RushProviderOptions & {
   hostEnv?: Record<string, string>;
 };
-
-function buildRushInstallCacheSpec(providers: RushCacheProvidersDefinition) {
-  return buildRushCacheSpec({
-    config: providers.cache,
-  });
-}
 
 export async function prepareRushWorkflowContainer(
   repo: Directory,
@@ -36,16 +31,24 @@ export async function installRushWithCache(
   container: Container,
   options: RushWorkflowContainerOptions,
 ): Promise<Container> {
-  const cacheSpec = buildRushInstallCacheSpec(options.rushCacheProviders);
+  const toolchain =
+    options.rushCacheProvider === "off"
+      ? undefined
+      : await loadOptionalRushToolchain(repo);
+  const cacheSpec = buildRushCacheSpec({
+    config: options.rushCacheProviders.cache,
+    identity:
+      toolchain?.version === "rush-delivery-rush-toolchain/v2"
+        ? toolchain.run_as
+        : undefined,
+  });
   const resolvedCache = await resolveRushInstallCache(container, cacheSpec, {
     hostEnv: options.hostEnv,
     policy: options.rushCachePolicy,
     provider: options.rushCacheProvider,
     providers: options.rushCacheProviders,
   });
-  const rushContainer = installRush(resolvedCache.container, {
-    beforeInstallCommand: resolvedCache.restoreCommand,
-  });
+  const rushContainer = installResolvedRushCache(resolvedCache);
 
   await publishResolvedRushInstallCache(rushContainer, resolvedCache);
 

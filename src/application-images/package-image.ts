@@ -247,7 +247,7 @@ function formatProvenance(
     {
       buildDefinition: {
         buildType:
-          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.11.0",
+          "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.12.0",
         externalParameters: {
           context: prepared.context,
           dockerfile: prepared.dockerfile,
@@ -268,7 +268,7 @@ function formatProvenance(
       },
       runDetails: {
         builder: {
-          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.11.0",
+          id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.12.0",
         },
         metadata: {
           invocationId: `${prepared.target}:${prepared.gitSha}:${imageDigest}`,

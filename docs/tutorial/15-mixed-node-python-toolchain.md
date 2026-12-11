@@ -1,19 +1,44 @@
 # Mixed Node/Python Rush Toolchain
 
-This tutorial adds the `uv` Python package manager to Rush Delivery's shared
-Node 24 workflow image without a package-level bootstrap script. The result is
-available before Rush install and every Rush lifecycle command.
+Run a customer-distributed image's Rush build and tests as an unprivileged user
+without changing the image's runtime `USER` or the managed services workflow.
+This tutorial uses the public mixed repository: the package-only Rush project
+`matrix-worker` and its dependency `identity-lib` run a Python ownership check;
+`control-plane-api` stays managed and is not selected.
 
-Read the [toolchain production guide](../rush-toolchain.md) first for the trust,
-download, extraction, and cache contract.
+Use an ordinary user on a machine that can run Dagger CLI and engine
+`v0.21.12`. The tutorial runs Python **inside** the Rush container; it needs
+network access for public dependencies and tool downloads, but no host Python,
+registry credentials or signing keys. Use your already configured engine
+access; do not change the CI runner's user or socket permissions for this feature.
 
-## 1. Add Pinned Metadata
+## 1. Run the Complete Public Example
 
-Create `.dagger/toolchains/rush.yaml`:
+From the Rush Delivery source checkout at the supported tag (or the approved
+candidate checkout before publication), run:
+
+```sh
+bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke
+```
+
+The harness checks the CLI and engine handshake, creates a disposable mixed
+checkout, and calls the same metadata validation and explicit packaging
+commands shown below. Success includes
+`Rush consumer passed: fresh matrix-worker 1001:1002` and the fixture SHA.
+The disposable checkout and export are cleaned up. The harness asserts that
+the dependency and worker completed all four Rush commands, their build
+outputs match their sources, and the managed project was not built.
+
+## 2. Configure Your Rush Toolchain
+
+First [upgrade the consumer pins](../upgrade-v0.12.0.md). If you already have
+a v1 toolchain, keep its reviewed base, platform and **complete ordered
+download tuples**. Change `version` to v2 and add `run_as`. The example
+uses the same `uv` download as the v1 toolchain:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/rush-toolchain.schema.json
-version: rush-delivery-rush-toolchain/v1
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/rush-toolchain.schema.json
+version: rush-delivery-rush-toolchain/v2
 base_image: node:24-bookworm-slim@sha256:65932751ed4073ed02f5c04e494e4b2572a891b7dbea0568a863dc80341bf848
 platform: linux/amd64
 downloads:
@@ -23,100 +48,103 @@ downloads:
     archive_path: uv-x86_64-unknown-linux-gnu/uv
     destination: /usr/local/bin/uv
     mode: "0755"
+run_as:
+  uid: 1001
+  gid: 1002
 ```
 
-These values are a complete reviewed tuple. Do not update only the URL, tag,
-checksum, member, or base digest.
+Save this as `.dagger/toolchains/rush.yaml` in the consumer repository. If
+the pinned base already provides every tool your scripts need, use the
+[identity-only configuration](../rush-toolchain.md#run-rush-as-an-unprivileged-user)
+with `downloads: []`. Do not replace your existing dependencies or install
+hooks with this example. Rush still owns the project graph and commands.
 
-## 2. Use The Tool From Rush Scripts
+## 3. Check Ownership Inside the Project
 
-The project owns its Python dependency policy. A package script can verify and
-use the tool before its normal build:
+Here is the [probe used by the public fixture](../../test/fixtures/rush-consumer-temp.py).
+Save it as `identity/temp.py` at the consumer repo root. It tests numeric
+effective IDs and actual file ownership, without pytest or third-party
+Python dependencies.
 
-```json
-{
-  "scripts": {
-    "build": "uv --version && uv sync --frozen && node scripts/build.mjs",
-    "lint": "uv --version && node scripts/lint.mjs",
-    "test": "uv --version && uv run pytest",
-    "verify": "uv --version && uv run python -m compileall src"
-  }
-}
+```python
+"""Synthetic positive-ID check, independent of the client project and pytest."""
+
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ids = (os.geteuid(), os.getegid())
+with TemporaryDirectory(prefix="rd-python-") as directory:
+    temp = Path(directory)
+    if min(ids) <= 0:
+        raise SystemExit("RD_PYTHON_TEMP_REFUSED_ROOT")
+    file = temp / "probe"
+    file.write_text("ok", encoding="utf-8")
+    for entry in (temp, file):
+        state = entry.stat()
+        if (state.st_uid, state.st_gid) != ids:
+            raise SystemExit("RD_PYTHON_TEMP_WRONG_OWNER")
+    file.rename(temp / "renamed")
+Path("python-identity.log").write_text(f"{ids[0]}:{ids[1]}\n", encoding="utf-8")
 ```
 
-Commit the Python lockfile used by `uv sync --frozen`. Tool acquisition is
-deterministic, but project dependency resolution is only deterministic when the
-project also locks and verifies its own dependencies.
-
-## 3. Validate Before Downloading
+For a project under `apps/<name>`, append this command after its normal
+tests so it runs from the project directory:
 
 ```sh
-dagger -m github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
-  call validate-metadata-contract --repo=.
+uv -q run --no-project --no-config --managed-python --python 3.12.11 -- python -I ../../identity/temp.py
 ```
 
-This checks the strict schema/parser and cross-file contract. It does not need
-toolchain-provider credentials.
+Use the project's own locked test environment instead when adopting this in
+production. In the example, `uv -q` suppresses download progress on stderr,
+which Rush would otherwise classify as a warning on first install.
+`python-identity.log` is a test receipt, not a deployment artifact. For
+production checks, keep receipts out of the image build context or exclude
+them with your Docker ignore rules.
 
-## 4. Prove Provider-Off Execution
+## 4. Validate and Package the Worker Without Publishing
 
-Run the same validation lifecycle without a toolchain registry:
+Run from the root of a **clean, committed consumer checkout**, with
+`matrix-worker` configured as in the
+[mixed-repository OCI tutorial](oci-application-images/09-package-only-images.md).
+Replace the target string with your own Rush package name if different.
+For a pre-tag candidate set `MODULE` to the approved absolute checkout path.
+Keep credentials and private runtime files outside this checkout, including
+ignored files. For everyday local runs from existing working trees, prefer the
+[bounded launcher](../local-copy-source-imports.md).
 
 ```sh
-./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.11.0 \
-  --repo=. \
-  -- \
-  validate \
-  --git-sha="$(git rev-parse HEAD)" \
-  --event-name=pull_request \
-  --validate-targets-json='["python-worker"]' \
-  --toolchain-image-provider=off \
-  --rush-cache-provider=off
+set -eu
+MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
+GIT_SHA="$(git rev-parse HEAD)"
+OUT="$(mktemp -d)"
+
+dagger -m "$MODULE" call validate-metadata-contract --repo=.
+dagger -m "$MODULE" call build-and-package-oci-artifacts \
+  --repo=. --targets-json='["matrix-worker"]' --git-sha="$GIT_SHA" \
+  --application-image-provider=off --dry-run=true export --path="$OUT/planned"
 ```
 
-The first configured run preflights Node 24/Bash/Debian, transfers the pinned
-asset, verifies SHA-256, extracts exactly the declared regular member, installs
-`/usr/local/bin/uv`, then begins Rush work. A checksum or archive error stops
-before installation.
+Inspect the export rather than the host checkout:
 
-## 5. Enable Cache In Trusted CI
-
-After provider-off succeeds, a trusted release job can populate the normal
-content-addressed toolchain cache:
-
-```yaml
-- uses: BootstrapLaboratory/rush-delivery@v0.11.0
-  with:
-    toolchain-image-provider: github
-    toolchain-image-policy: lazy
-    rush-cache-provider: github
-    rush-cache-policy: lazy
+```sh
+test "$(cat "$OUT/planned/apps/matrix-worker/python-identity.log")" = 1001:1002
+cat "$OUT/planned/.dagger/runtime/package-manifest.json"
 ```
 
-Pull requests should keep read-only behavior:
+The manifest should use `rush-delivery-package-manifest/v2`, list only
+`matrix-worker`, and record `status: planned` with `source_revision` equal
+to `$GIT_SHA`. There is no live digest, registry reference or evidence.
+This does not prove registry access, a clean scan or a valid signature. Run
+the managed pipeline separately with its existing selection.
+Remove the disposable export when you no longer need its build outputs.
 
-```yaml
-- uses: BootstrapLaboratory/rush-delivery@v0.11.0
-  with:
-    entrypoint: validate
-    toolchain-image-provider: github
-    toolchain-image-policy: pull-or-build
-    rush-cache-provider: github
-    rush-cache-policy: pull-or-build
-```
+## 5. Roll Out to CI
 
-The cache tag changes when any ordered toolchain input changes. An
-authentication error is not treated as a miss; fix package permissions or
-provider credentials rather than rebuilding under an ambiguous identity.
-
-## 6. Update And Roll Back
-
-For an upstream update, independently download and hash the new linux/amd64
-asset, inspect the exact archive member, update the complete tuple, and repeat
-provider-off acceptance. Populate the new provider cache from a trusted job.
-
-To roll back, restore the previously reviewed metadata tuple. Removing
-`.dagger/toolchains/rush.yaml` returns the project to Rush Delivery's unchanged
-Node-only default, but only do that if lifecycle scripts no longer require the
-project tool.
+Move the passing configuration into the pinned pipeline. Initially keep
+providers off to diagnose identity and workspace permissions independently.
+When using registry-backed Rush caches, use `pull-or-build` for PRs and
+reserve `lazy` for trusted jobs that may publish. The first run with this
+UID/GID has a new install-cache image, even if the bootstrap image is warm.
+See [cache coordinates and permissions](../providers.md#rush-cache-providers)
+and [safe rollback](../upgrade-v0.12.0.md#roll-back-safely).

@@ -18,6 +18,21 @@ npm run typecheck
 npm test
 ```
 
+For changes to Rush execution identity, use the same provider-off consumer
+smoke as PR CI. It uses Dagger CLI and engine `v0.21.12`, Node 24, and a
+disposable mixed repository. Python runs inside the Rush toolchain; you do not
+need host Python, a test account, or registry credentials.
+
+```sh
+bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke
+```
+
+Use `--consumer local` for the extra identity and legacy controls. Use
+`--consumer git` for validation of an exact commit through a disposable Git
+server. The Git control uses the generated Dagger SDK in `sdk/` and the
+installed project dependencies; the PR smoke needs neither on the host. These
+checks do not qualify publication, registry access or live deployment.
+
 OCI application-image changes also need the live disposable-registry
 acceptance path. It creates temporary Cosign keys, publishes a short-lived
 scratch image, and verifies the digest manifest and evidence:
@@ -97,10 +112,10 @@ docs. When adding or renaming public docs pages, update both:
 Schemas under [`../schemas`](../schemas) are copied into the static site during
 website builds and are published under `/rush-delivery/schemas/`. Exact release
 schemas also live under versioned subdirectories such as
-`/rush-delivery/schemas/v0.11.0/`.
+`/rush-delivery/schemas/v0.12.0/`.
 
 When releasing a version that changes schema behavior, create a new versioned
-schema snapshot such as `schemas/v0.11.0`, keep earlier directories immutable,
+schema snapshot such as `schemas/v0.12.0`, keep earlier directories immutable,
 and update the root schemas to the current release shape.
 
 ## Versioned Docusaurus Docs
@@ -170,7 +185,10 @@ a registry readback: identical layers can accompany different config/history
 and therefore a different signed subject. Mutation commands are never retried.
 
 Dispatch release smoke from the ref being qualified, not from a newer
-workflow against an older tag. The v0.11.0 workflow expects the package-only
-smoke helper in the checked-out target and fails if it is missing. To verify
-v0.10.2, dispatch the workflow at `--ref v0.10.2` with that tag and its peeled
-commit as inputs.
+workflow against an older tag. The v0.12.0 smoke checks both package-only
+behavior and the non-root consumer against the exact remote module. Dispatch
+the workflow on the candidate ref with `target_ref` and `expected_commit`
+set to its full commit SHA and `verify_release_asset=false`. After tagging
+and publishing, dispatch from the tag with the exact tag, peeled SHA,
+and `verify_release_asset=true`. Keep historical releases on their own
+workflow definitions.

@@ -140,7 +140,7 @@ async function resolveGithubToolchainImage(
     await authenticatedContainer.from(reference.reference).sync();
     console.log(`[toolchain-images] using ${reference.reference}`);
   } catch (error) {
-    if (!isMissingToolchainImageError(error)) {
+    if (!isMissingToolchainImageError(error, reference)) {
       throw error;
     }
 

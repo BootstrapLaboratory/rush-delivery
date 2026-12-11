@@ -33,11 +33,13 @@ Dagger run.
 store for content-addressed toolchain images. Image references are derived from
 normalized runtime specs and provider metadata.
 
-Optional `.dagger/toolchains/rush.yaml` changes the Rush toolchain spec to v2
+Optional `.dagger/toolchains/rush.yaml` changes the internal Rush toolchain
+image spec to v2
 and includes the digest-pinned base, platform, and every ordered checksummed
 download in its cache identity. Projects without the file keep the exact v1
-identity. The [toolchain guide](rush-toolchain.md) defines the safe extension
-and update procedure.
+identity. The metadata version and `run_as` are not image hash inputs when
+bootstrap inputs match. The [toolchain guide](rush-toolchain.md) defines the
+safe extension and update procedure.
 
 Policies:
 
@@ -57,6 +59,32 @@ GHCR image. The cache reference is a stable project snapshot identified by the
 restores that snapshot before `rush install`, lets Rush reconcile the
 dependencies, and can publish the refreshed snapshot after the install
 succeeds.
+
+With Rush toolchain metadata v2, the install cache is isolated by the numeric
+`run_as` identity. For repository `acme/shop`, default namespace and
+`cache.version: v1`, the GHCR image names under
+`ghcr.io/acme/shop/rush-delivery-caches/` are:
+
+| Rush execution | Install cache image and tag |
+| --- | --- |
+| No toolchain file, or toolchain v1 | `rush-install:v1` |
+| Toolchain v2, UID 1001 and GID 1002 | `rush-install-nonroot-v1-1001-1002:v1` |
+
+Expect a cold install the first time a pair is used. Changing either ID
+selects another image; reverting to the previous configuration reuses its
+original image, without copying or deleting caches. The bootstrap toolchain
+image can be shared across these IDs: it contains prerequisites, not the
+workspace or the execution account created by Rush Delivery.
+
+Grant package access to **each** required cache image: read for PRs, and
+create/write for trusted publishers. A registry authentication failure is
+not a cold cache. List only dependency paths in `cache.paths`; do not
+include credentials, the checkout root or paths through linked directories.
+Internal package-manager symlinks and executable modes are retained; restored
+files belong to the execution user. Bump `cache.version` when changing the
+member set so the declared paths exist in the new snapshot. For cleanup,
+remove only the exact disposable image/tag you own; keep the previous
+identity's cache if rollback is still needed.
 
 Policies:
 

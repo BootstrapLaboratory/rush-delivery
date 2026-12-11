@@ -290,12 +290,17 @@ test("rejects unsupported toolchain image options", () => {
 });
 
 test("detects missing image errors without treating auth failures as misses", () => {
+  const image = {
+    registry: "ghcr.io",
+    imagePath: "fixtures/runner",
+    tag: "v1",
+  };
   assert.equal(
-    isMissingToolchainImageError(new Error("manifest unknown")),
+    isMissingToolchainImageError(new Error("manifest unknown"), image),
     true,
   );
   assert.equal(
-    isMissingToolchainImageError(new Error("pull access denied")),
+    isMissingToolchainImageError(new Error("pull access denied"), image),
     false,
   );
 });

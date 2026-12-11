@@ -1,4 +1,5 @@
 import * as assert from "node:assert/strict";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 import { test } from "node:test";
@@ -8,22 +9,24 @@ import { parse as parseYaml } from "yaml";
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const workflowPath = path.join(testDirectory, "../.github/workflows/ci.yml");
 
+type Job = {
+  "runs-on": string;
+  "timeout-minutes": number;
+  permissions?: Record<string, string>;
+  steps: Array<{
+    name?: string;
+    run?: string;
+    shell?: string;
+    uses?: string;
+    with?: Record<string, unknown>;
+  }>;
+};
+
 test("direct CI runs the unconfigured non-root project test path", async () => {
   const source = await readFile(workflowPath, "utf8");
   const workflow = parseYaml(source) as {
     concurrency: { "cancel-in-progress": boolean; group: string };
-    jobs: {
-      test: {
-        "runs-on": string;
-        steps: Array<{
-          name: string;
-          run?: string;
-          uses?: string;
-          with?: Record<string, unknown>;
-        }>;
-        "timeout-minutes": number;
-      };
-    };
+    jobs: Record<string, Job>;
     on: { pull_request: unknown; push: { branches: string[] } };
     permissions: Record<string, string>;
   };
@@ -72,11 +75,73 @@ test("direct CI runs the unconfigured non-root project test path", async () => {
   assert.doesNotMatch(source, /packages:\s+write/u);
   assert.doesNotMatch(source, /secrets\./u);
 
-  const actionReferences = [
-    ...source.matchAll(/^\s*uses:\s+\S+@([^\s#]+)(?:\s+#.*)?$/gmu),
-  ];
-  assert.equal(actionReferences.length, 2);
-  for (const reference of actionReferences) {
-    assert.match(reference[1], /^[a-f0-9]{40}$/u);
+  for (const job of Object.values(workflow.jobs)) {
+    for (const step of job.steps) {
+      if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/u);
+    }
+  }
+});
+
+test("PRs run the bounded local Rush consumer check on the pinned Dagger pair", async () => {
+  const workflow = parseYaml(await readFile(workflowPath, "utf8")) as {
+    jobs: Record<string, Job>;
+  };
+  const engineVersion = JSON.parse(
+    await readFile(path.join(testDirectory, "../dagger.json"), "utf8"),
+  ).engineVersion;
+  const job = workflow.jobs["rush-consumer"];
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.equal(job["timeout-minutes"], 12);
+  assert.equal(job.permissions, undefined);
+  assert.ok(
+    job.steps.some(
+      (step) =>
+        step.uses?.startsWith("actions/checkout@") &&
+        step.with?.["persist-credentials"] === false,
+    ),
+  );
+  assert.ok(
+    job.steps.some(
+      (step) =>
+        step.uses?.startsWith("dagger/dagger-for-github@") &&
+        step.with?.version === engineVersion,
+    ),
+  );
+  const command =
+    "bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke";
+  const step = job.steps.find((step) => step.run?.includes(command));
+  assert.ok(step?.run);
+  assert.equal(step.shell, "bash");
+
+  // Exercise the actual workflow body, with no engine and no host privileges.
+  // The host UID need not equal either of the project's configured IDs.
+  for (const [idResult, expectedStatus, startsSmoke] of [
+    ["printf '0\\n'", 1, false],
+    ["return 9", 9, false],
+    ["printf '2307\\n'", 17, true],
+  ] as const) {
+    const result: SpawnSyncReturns<string> = spawnSync(
+      "bash",
+      [
+        "-c",
+        [
+          `id() { [[ "$*" == "-u" ]] || return 33; ${idResult}; }`,
+          'bash() { printf "started: %s\\n" "$*"; return 17; }',
+          step.run,
+        ].join("\n"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(result.status, expectedStatus, result.stderr);
+    if (startsSmoke) {
+      assert.match(result.stdout, /Dagger CLI host UID: 2307/u);
+      assert.match(
+        result.stdout,
+        /^started: test\/scripts\/run-rush-toolchain-engine\.sh --consumer smoke$/mu,
+      );
+    } else {
+      assert.doesNotMatch(result.stdout, /started:/u);
+      if (expectedStatus === 1) assert.match(result.stderr, /non-root/u);
+    }
   }
 });

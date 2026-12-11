@@ -8,6 +8,11 @@ export RUSH_TOOLCHAIN_METADATA_FIXTURE="${RUSH_TOOLCHAIN_REPO_ROOT}/test/fixture
 export RUSH_TOOLCHAIN_PACKAGE_FIXTURE="${RUSH_TOOLCHAIN_REPO_ROOT}/test/fixtures/rush-toolchain-package.json"
 export RUSH_TOOLCHAIN_PLAN_FIXTURE="${RUSH_TOOLCHAIN_REPO_ROOT}/test/fixtures/rush-toolchain-ci-plan.json"
 
+if [[ ${1:-} == --consumer ]]; then
+	shift
+	exec node "${RUSH_TOOLCHAIN_ENGINE_DIR}/run-rush-consumer-engine.mjs" "$@"
+fi
+
 result="$({
 	# This is Dagger Shell source; expansion must happen inside Dagger, not Bash.
 	# shellcheck disable=SC2016
