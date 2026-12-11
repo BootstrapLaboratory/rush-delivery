@@ -22,6 +22,7 @@ test("public state-sensitive functions opt out of Dagger function caching", asyn
     "buildDeployTargets",
     "packageDeployTargets",
     "buildAndPackageDeployTargets",
+    "buildAndPackageOciArtifacts",
     "deployRelease",
     "workflow",
     "validate",

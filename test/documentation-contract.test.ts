@@ -1,7 +1,16 @@
 import { Ajv2020, type AnySchema, type ErrorObject } from "ajv/dist/2020.js";
 import * as assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,8 +34,8 @@ import { parsePackageManifest } from "../src/stages/package-stage/package-manife
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
-const currentRelease = "v0.10.2";
-const previousRelease = "v0.10.1";
+const currentRelease = "v0.11.0";
+const previousRelease = "v0.10.2";
 const daggerVersion = "v0.21.12";
 
 type MarkdownFence = {
@@ -294,7 +303,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const docsFiles = await listFiles("docs", (file) => file.endsWith(".md"));
   const currentReferenceFiles = [
     "README.md",
-    ...docsFiles.filter((file) => !/upgrade-v(?!0\.10\.2\.md$)/u.test(file)),
+    ...docsFiles.filter(
+      (file) =>
+        !file.startsWith("docs/upgrade-v") ||
+        file === `docs/upgrade-${currentRelease}.md`,
+    ),
     "website/src/pages/index.astro",
     "website-docusaurus/src/pages/index.tsx",
   ];
@@ -407,7 +420,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const archivedVersions = JSON.parse(
     await readRepoFile("docs-versions/versions.json"),
   ) as string[];
-  assert.equal(archivedVersions[0], previousRelease);
+  assert.deepEqual(archivedVersions.slice(0, 2), [previousRelease, "v0.10.1"]);
+  assert.ok(!archivedVersions.includes(currentRelease));
   assert.deepEqual(
     extractStringArrayConstant(docusaurusConfig, "archivedDocsVersions"),
     archivedVersions,
@@ -425,8 +439,10 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     "website-docusaurus/src/pages/index.tsx",
   ]) {
     const source = await readRepoFile(homepage);
-    assert.match(source, /BootstrapLaboratory\/rush-delivery@v0\.10\.2/u);
-    assert.match(source, /\/schemas\/v0\.10\.2\//u);
+    assert.ok(
+      source.includes(`BootstrapLaboratory/rush-delivery@${currentRelease}`),
+    );
+    assert.ok(source.includes(`/schemas/${currentRelease}/`));
   }
 
   const packageImageSource = await readRepoFile(
@@ -434,11 +450,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   );
   assert.match(
     packageImageSource,
-    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.10\.2/u,
+    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.11\.0/u,
   );
   assert.match(
     packageImageSource,
-    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.10\.2/u,
+    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.11\.0/u,
   );
 
   const cosignSource = await readRepoFile("src/application-images/cosign.ts");
@@ -498,6 +514,110 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
       "u",
     ),
   );
+});
+
+test("the documented package-only YAML satisfies the exact candidate schema", async () => {
+  const source = await readRepoFile(
+    "docs/tutorial/oci-application-images/09-package-only-images.md",
+  );
+  const example = extractMarkdownFences(source).find(
+    ({ language }) => language === "yaml",
+  );
+  assert.ok(example);
+  const validate = new Ajv2020().compile<{
+    delivery: string;
+    name: string;
+    artifact: { context: string };
+  }>(
+    JSON.parse(
+      await readRepoFile(
+        `schemas/${currentRelease}/package-target.schema.json`,
+      ),
+    ),
+  );
+  const target = parseYaml(example.body);
+  assert.ok(validate(target), formatSchemaErrors(validate.errors));
+  assert.equal(target.delivery, "package_only");
+  assert.equal(target.name, "matrix-worker");
+  assert.equal(target.artifact.context, `apps/${target.name}`);
+});
+
+test("the documented live OCI call passes an explicit selector and a real private socket", async () => {
+  const guide = await readRepoFile(
+    "docs/tutorial/oci-application-images/09-package-only-images.md",
+  );
+  const live = extractMarkdownFences(guide).find(({ body }) =>
+    body.includes('--with-scan-evidence "$PWD"'),
+  );
+  assert.ok(live);
+  const scratch = await mkdtemp(path.join(tmpdir(), "rd-oci-doc-"));
+  const cwd = path.join(scratch, "consumer");
+  const bin = path.join(scratch, "bin");
+  const inputs = path.join(scratch, "inputs");
+  const sha = "a".repeat(40);
+  try {
+    await Promise.all([mkdir(cwd), mkdir(bin), mkdir(inputs)]);
+    await writeFile(
+      path.join(inputs, "deploy.env"),
+      "FIXTURE_VALUE=synthetic\n",
+      { mode: 0o600 },
+    );
+    await writeFile(
+      path.join(bin, "dagger"),
+      [
+        "#!/usr/bin/env bash",
+        "set -eu",
+        "[[ -S ${RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET} ]]",
+        'printf "%s\\n" "$@" >"$DOC_ARGV"',
+        "",
+      ].join("\n"),
+      { mode: 0o700 },
+    );
+    await writeFile(
+      path.join(bin, "git"),
+      '#!/usr/bin/env bash\nset -eu\nif [[ $1 == rev-parse && $2 == HEAD ]]; then printf "%s\\n" "$DOC_SHA"; else [[ $1 == status && $2 == --porcelain ]]; fi\n',
+      { mode: 0o700 },
+    );
+    const argv = path.join(scratch, "argv");
+    const result = spawnSync("bash", ["-e", "-c", live.body], {
+      cwd,
+      encoding: "utf8",
+      timeout: 15000,
+      env: {
+        PATH: bin + ":" + process.env.PATH,
+        TMPDIR: scratch,
+        DOC_ARGV: argv,
+        DOC_SHA: sha,
+        LAUNCHER: path.join(repoRoot, "github-action/rush-delivery-local"),
+        MODULE: "fixture-module",
+        OCI_SECRET_DIR: inputs,
+        SOURCE_URL: "https://example.invalid/example.git",
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const args = (await readFile(argv, "utf8")).trim().split("\n");
+    assert.deepEqual(args.slice(0, 11), [
+      "-m",
+      "fixture-module",
+      "call",
+      "build-and-package-oci-artifacts",
+      "--repo=.",
+      '--targets-json=["matrix-worker"]',
+      `--git-sha=${sha}`,
+      "--source-repository-url=https://example.invalid/example.git",
+      "--dry-run=false",
+      "--application-image-provider=ghcr",
+      `--deploy-env-file=${inputs}/deploy.env`,
+    ]);
+    assert.match(
+      args[11],
+      /^--scan-evidence-socket=\/tmp\/rd-ipc\.[^/]+\/sink\.sock$/u,
+    );
+    assert.equal(args[12], "export");
+    assert.ok(args[13].startsWith(`--path=${scratch}/`));
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 });
 
 test("generic onboarding snippets remain OCI-credential-free and provider-off", async () => {
@@ -1215,6 +1335,7 @@ test("internal Markdown links, docs trees, and generated routes stay synchronize
     "tutorial/oci-application-images/build-and-scan-target",
     "tutorial/oci-application-images/deploy-the-digest",
     "tutorial/oci-application-images/github-actions",
+    "tutorial/oci-application-images/package-only-images",
     "tutorial/oci-application-images/provider-off-dry-run",
     "tutorial/oci-application-images/publish-and-inspect",
     "tutorial/oci-application-images/registry-and-cosign-bootstrap",

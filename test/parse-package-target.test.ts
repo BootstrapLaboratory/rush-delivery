@@ -3,6 +3,44 @@ import { test } from "node:test";
 
 import { parsePackageTarget } from "../src/stages/package-stage/parse-package-target.ts";
 
+test("Package YAML syntax errors do not echo the original input line", () => {
+  assert.throws(
+    () => parsePackageTarget("name: [private-input-sentinel\n"),
+    (error: Error) => {
+      assert.match(error.message, /Flow sequence/);
+      assert.doesNotMatch(error.message, /private-input-sentinel/);
+      return true;
+    },
+  );
+});
+
+test("package-only delivery retains normal OCI name and fail-closed scan validation", () => {
+  const yaml = [
+    "name: customer-image",
+    "delivery: package_only",
+    "artifact:",
+    "  kind: oci_image",
+    "  context: apps/customer-image",
+    "  dockerfile: apps/customer-image/Dockerfile",
+    "  image: customer-image",
+    "  platform: linux/amd64",
+    "  scan:",
+    "    fail_on: [high]",
+  ].join("\n");
+  assert.equal(parsePackageTarget(yaml).delivery, "package_only");
+  assert.throws(
+    () =>
+      parsePackageTarget(
+        yaml.replace("name: customer-image", "name: ../image"),
+      ),
+    /evidence directory name/,
+  );
+  assert.throws(
+    () => parsePackageTarget(yaml.replace("fail_on: [high]", "fail_on: []")),
+    /non-empty array/,
+  );
+});
+
 test("parses directory package artifact metadata", () => {
   const definition = parsePackageTarget(`
 name: webapp

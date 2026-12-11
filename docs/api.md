@@ -5,7 +5,7 @@ Rush repository internally. For a checked-out worktree, use the versioned
 `rush-delivery-local` launcher so exclusions apply before source transfer.
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.10.2
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.11.0
 ```
 
 GitHub Actions can use the root action wrapper instead of assembling the raw
@@ -16,7 +16,12 @@ command. See [GitHub Action usage](github-actions.md).
 Live `package-deploy-targets`, `build-and-package-deploy-targets` and both
 workflow adapters accept an optional `--scan-evidence-socket` (Dagger
 `Socket`). Only the framework helper receives it. See [retaining rejected
-scan evidence](upgrade-v0.10.2.md) before invoking standalone Package.
+scan evidence](upgrade-v0.11.0.md) before invoking standalone Package.
+
+Use [`build-and-package-oci-artifacts`](entrypoints.md#build-and-package-oci-artifacts)
+to build and package an explicit list of OCI targets declared
+`delivery: package_only`. It returns the packaged directory without a Deploy
+step. This is separate from the managed CI plan and from npm package release.
 
 The Action and launcher use `workflow-needs-scan-evidence` on the module or
 its `local-source` adapter to decide whether to prepare a receiver. It evaluates

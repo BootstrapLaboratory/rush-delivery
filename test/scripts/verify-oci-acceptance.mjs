@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { gunzip, zstdDecompress } from "node:zlib";
 
 const TAR_BLOCK_SIZE = 512;
@@ -514,6 +514,72 @@ async function assertProtectedValuesAbsent(filePath, label, protectedValues) {
   }
 }
 
+if (process.argv[2] === "--package-only-controls") {
+  // Called after the normal verifier has bound the handoff, raw evidence,
+  // builder, source revision and archive to the expected immutable subject.
+  const [output, claims, tarball] = process.argv.slice(3);
+  const json = async (file) => JSON.parse(await readFile(file, "utf8"));
+  const runtime = path.join(output, ".dagger/runtime");
+  const image = (await json(path.join(runtime, "package-manifest.json")))
+    .artifacts["control-plane-api"];
+  for (const [file, type, evidence] of [
+    ["spdx", "https://spdx.dev/Document", "sbom.spdx.json"],
+    ["slsa", "https://slsa.dev/provenance/v1", "provenance.json"],
+  ]) {
+    const envelope = await json(path.join(claims, file));
+    const statement = JSON.parse(
+      Buffer.from(envelope.payload, "base64").toString("utf8"),
+    );
+    const local = await json(
+      path.join(runtime, "evidence/control-plane-api", evidence),
+    );
+    if (
+      envelope.payloadType !== "application/vnd.in-toto+json" ||
+      statement.predicateType !== type ||
+      statement.subject?.length !== 1 ||
+      statement.subject[0].name !== image.repository ||
+      statement.subject[0].digest?.sha256 !== image.digest.slice(7) ||
+      !isDeepStrictEqual(statement.predicate, local) ||
+      (file === "slsa" &&
+        (local.buildDefinition.externalParameters?.package_target !==
+          "control-plane-api" ||
+          local.buildDefinition.resolvedDependencies[0].uri !==
+            "https://github.com/BootstrapLaboratory/rush-delivery.git"))
+    ) {
+      throw new Error(
+        "Verified attestation does not match the published subject and local predicate.",
+      );
+    }
+  }
+  if ((await stat(tarball)).size > MAX_IMAGE_ARCHIVE_BYTES)
+    throw new Error("Oversized negative control.");
+  const bytes = await readFile(tarball);
+  const entries = parseTarArchive(bytes, "Acceptance negative control");
+  const index = parseJsonBuffer(
+    requiredArchiveEntry(entries, "index.json", "OCI index"),
+    "OCI index",
+  );
+  if (resolveOciManifest(entries, index).digest !== image.digest)
+    throw new Error("Wrong negative control subject.");
+  // Entries are views into the original archive buffer. Change exactly one
+  // manifest byte, not the tar header, descriptor, or file on disk.
+  entries.get("blobs/sha256/" + image.digest.slice(7))[0] ^= 1;
+  let detected = false;
+  try {
+    resolveOciManifest(
+      parseTarArchive(bytes, "Acceptance negative control"),
+      index,
+    );
+  } catch (error) {
+    detected =
+      error.message ===
+      "Acceptance OCI manifest descriptor does not match its blob.";
+  }
+  if (!detected)
+    throw new Error("One-byte immutable manifest corruption went undetected.");
+  process.exit(0);
+}
+
 if (process.argv[2] === "--assert-image-runtime-protected-absent") {
   const [imageTarball, protectedValuesFile] = process.argv.slice(3);
 
@@ -779,12 +845,12 @@ if (!provenance.runDetails?.metadata?.invocationId?.endsWith(artifact.digest)) {
 }
 if (
   provenance.buildDefinition?.buildType !==
-    "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.2" ||
+    "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.11.0" ||
   provenance.runDetails?.builder?.id !==
-    "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.2"
+    "https://github.com/BootstrapLaboratory/rush-delivery@v0.11.0"
 ) {
   throw new Error(
-    "Acceptance provenance does not identify the v0.10.2 builder contract.",
+    "Acceptance provenance does not identify the v0.11.0 builder contract.",
   );
 }
 

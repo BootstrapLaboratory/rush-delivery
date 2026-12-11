@@ -11,6 +11,7 @@ const daggerStubSource = `
 export class Container {}
 export class Directory {}
 export const ReturnType = { Any: "ANY" };
+export const CacheSharingMode = { Locked: "LOCKED" };
 export const ExistsType = {
   DirectoryType: "DIRECTORY_TYPE",
   RegularType: "REGULAR_TYPE",

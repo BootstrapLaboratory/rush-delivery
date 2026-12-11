@@ -129,9 +129,9 @@ test("tracked GHCR matrix infrastructure is executable, pinned, and wired for al
     /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4/u,
   );
   const actionReferences = [
-    ...workflow.matchAll(/^\s*uses: \S+@([^\s#]+)(?:\s+#.*)?$/gmu),
+    ...workflow.matchAll(/^\s*(?:- )?uses: \S+@([^\s#]+)(?:\s+#.*)?$/gmu),
   ];
-  assert.equal(actionReferences.length, 8);
+  assert.equal(actionReferences.length, 12);
   for (const reference of actionReferences) {
     assert.match(reference[1], /^[a-f0-9]{40}$/u);
   }

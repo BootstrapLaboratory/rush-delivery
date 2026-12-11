@@ -1,6 +1,6 @@
 # OCI Application-Image Troubleshooting
 
-Use this runbook for Rush Delivery `v0.10.2` OCI Package and digest-only Deploy
+Use this runbook for Rush Delivery `v0.11.0` OCI Package and digest-only Deploy
 failures. The central rule is simple: once registry mutation may have started,
 do not automatically replay the whole workflow. Inspect the subject, navigation
 tag, signatures, and attestations first.
@@ -13,7 +13,7 @@ inspection and cleanup links are in
 ## First Response
 
 For `Grype vulnerability policy`, share the six counters and effective
-policy; use the [private report procedure](upgrade-v0.10.2.md) for the exact
+policy; use the [private report procedure](upgrade-v0.11.0.md) for the exact
 bytes. `Grype assessment helper execution` means the pinned helper could
 not start or read/assess its input. Check image access, runner resources
 and engine health before blaming scanner JSON. `Grype scanner severity
@@ -87,6 +87,20 @@ is a failed verification even when the layers or signature look correct.
 | Retained bundle is valid but registry digest is unavailable                  | Rollback/platform pull                | Check registry retention/audit records and exact digest, not the SHA tag.                                                                                                                                                                                                           | The bundle cannot recreate a deleted subject. Recover from an independently retained registry copy or choose another trusted release.                                                            |
 
 ## Selection And Provider Problems
+
+### Package target is not referenced by services mesh
+
+For a managed service, fix the matching mesh and Deploy metadata. For an
+intentional distribution image in a mixed repository, verify that the module
+and editor schema support `delivery: package_only`, add it to the OCI Package
+YAML, and use the [explicit OCI Package call](tutorial/oci-application-images/09-package-only-images.md).
+Do not add a dummy mesh service or Deploy script. A later `Unknown release
+target "…" in services mesh.` on direct Deploy is the expected refusal, not
+a registry or credential problem.
+
+If live explicit Package reports a missing private scan evidence socket, wrap
+the first invocation in the launcher’s recovery scope. On rejection use its
+reported private destination; never rerun Package to recover the original bytes.
 
 ### No OCI selected with a named global input
 

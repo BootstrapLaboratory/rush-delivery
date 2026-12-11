@@ -22,6 +22,7 @@ import { RUSH_WORKDIR } from "../../rush/container.ts";
 import type { PackageActionPlan } from "./package-action-plan.ts";
 import { assertPackageValidation } from "./package-validation.ts";
 import { writePackageRuntimeMetadata } from "./package-runtime-metadata.ts";
+import { assertPackageOnlyControlsUnchanged } from "./package-only-controls.ts";
 import {
   executeOciPackageBatch,
   OCI_PUBLICATION_BOUNDARY_MESSAGE,
@@ -33,6 +34,7 @@ export type NamedPackageActionPlan = {
 };
 
 export type ExecutePackagePlansOptions = {
+  packageOnly?: boolean;
   scanEvidenceSocket?: Socket;
   applicationImageProviderActivation?: ApplicationImageProviderActivation;
   applicationImageProvider?: string;
@@ -131,6 +133,18 @@ export async function executePackagePlans(
     sourceRepo,
     nextContainer.directory(RUSH_WORKDIR),
   );
+  if (options.packageOnly) {
+    await assertPackageOnlyControlsUnchanged(
+      sourceRepo,
+      packagedRepo,
+      ociPlans.flatMap(({ plan }) =>
+        plan.oci.scan.ignore_file === undefined
+          ? []
+          : [plan.oci.scan.ignore_file],
+      ),
+      provider !== undefined && provider.name !== "off",
+    );
+  }
   const artifacts = new Map<string, PackageManifestArtifact>();
 
   for (const { plan, target } of packagePlans) {

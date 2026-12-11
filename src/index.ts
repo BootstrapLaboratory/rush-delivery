@@ -15,7 +15,10 @@ import {
 
 import { detect as detectCiPlan } from "./stages/detect/detect.ts";
 import { deployRelease } from "./stages/deploy/deploy-release.ts";
-import { buildAndPackageDeployTargets } from "./stages/package-stage/build-and-package-deploy-targets.ts";
+import {
+  buildAndPackageDeployTargets,
+  buildAndPackageOciArtifacts,
+} from "./stages/package-stage/build-and-package-deploy-targets.ts";
 import { buildDeployTargets } from "./stages/build-stage/build-deploy-targets.ts";
 import { packageDeployTargets } from "./stages/package-stage/package-deploy-targets.ts";
 import { parseReleaseTargets } from "./planning/parse-release-targets.ts";
@@ -27,6 +30,7 @@ import {
 } from "./workflow/workflow.ts";
 import { selfCheck as runSelfCheck } from "./self-check/self-check.ts";
 import {
+  assertManagedCiPlan,
   assertMetadataContract,
   validateMetadataContract as validateMetadataContractForRepo,
 } from "./metadata/dagger-metadata-contract.ts";
@@ -116,9 +120,7 @@ export class RushDelivery {
     deployEnvFile?: File,
     dryRun: boolean = false,
   ): Promise<Directory> {
-    await assertMetadataContract(repo, {
-      validate_application_image_provider_metadata: false,
-    });
+    await assertManagedCiPlan(repo, ciPlanFile);
 
     return buildDeployTargets(repo, ciPlanFile, deployEnvFile, dryRun);
   }
@@ -138,9 +140,7 @@ export class RushDelivery {
     applicationImageProvider: string = "off",
     scanEvidenceSocket?: Socket,
   ): Promise<Directory> {
-    await assertMetadataContract(repo, {
-      validate_application_image_provider_metadata: false,
-    });
+    await assertManagedCiPlan(repo, ciPlanFile);
 
     return packageDeployTargets(
       repo,
@@ -170,9 +170,7 @@ export class RushDelivery {
     applicationImageProvider: string = "off",
     scanEvidenceSocket?: Socket,
   ): Promise<Directory> {
-    await assertMetadataContract(repo, {
-      validate_application_image_provider_metadata: false,
-    });
+    await assertManagedCiPlan(repo, ciPlanFile);
 
     return buildAndPackageDeployTargets(
       repo,
@@ -185,6 +183,30 @@ export class RushDelivery {
       applicationImageProvider,
       scanEvidenceSocket,
     );
+  }
+
+  /**
+   * Builds and packages explicitly selected package-only OCI targets, without deploying them.
+   */
+  @func({ cache: "never" })
+  async buildAndPackageOciArtifacts(
+    repo: Directory,
+    targetsJson: string,
+    gitSha: string,
+    sourceRepositoryUrl: string = "",
+    dryRun: boolean = true,
+    deployEnvFile?: File,
+    applicationImageProvider: string = "off",
+    scanEvidenceSocket?: Socket,
+  ): Promise<Directory> {
+    return buildAndPackageOciArtifacts(repo, targetsJson, {
+      gitSha,
+      sourceRepositoryUrl,
+      dryRun,
+      deployEnvFile,
+      applicationImageProvider,
+      scanEvidenceSocket,
+    });
   }
 
   /**
@@ -207,6 +229,7 @@ export class RushDelivery {
   ): Promise<string> {
     await assertMetadataContract(repo, {
       validate_application_image_provider_metadata: false,
+      require_rush_cache_metadata: false,
     });
 
     return deployRelease(

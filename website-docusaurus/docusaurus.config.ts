@@ -10,8 +10,9 @@ const baseUrl =
   process.env.PAGES_BASE_PATH ?? (isProjectPages ? `/${repositoryName}/` : "/");
 const url =
   process.env.PAGES_SITE_URL ?? "https://bootstraplaboratory.github.io";
-const currentDocsVersion = "v0.10.2";
+const currentDocsVersion = "v0.11.0";
 const archivedDocsVersions = [
+  "v0.10.2",
   "v0.10.1",
   "v0.10.0",
   "v0.9.1",

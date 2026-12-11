@@ -2,7 +2,10 @@ import path from "node:path";
 
 import { parse as parseYaml } from "yaml";
 
-import { assertSafeApplicationImageTarget } from "../../application-images/evidence-target.ts";
+import {
+  assertSafeApplicationImageTarget,
+  isSelectablePackageOnlyTarget,
+} from "../../application-images/evidence-target.ts";
 import { assertKnownKeys } from "../../metadata/parse-utils.ts";
 import type {
   PackageArtifactDefinition,
@@ -375,7 +378,8 @@ function parsePackageBuild(rawValue: unknown): PackageBuildSpec {
 export function parsePackageTarget(
   packageTargetYaml: string,
 ): PackageTargetDefinition {
-  const parsedValue = parseYaml(packageTargetYaml);
+  // Diagnostics may be shared; YAML's default error excerpts echo input text.
+  const parsedValue = parseYaml(packageTargetYaml, { prettyErrors: false });
 
   if (
     typeof parsedValue !== "object" ||
@@ -387,13 +391,22 @@ export function parsePackageTarget(
 
   assertKnownKeys(
     parsedValue as Record<string, unknown>,
-    ["artifact", "build", "name"],
+    ["artifact", "build", "delivery", "name"],
     "Package target file",
   );
 
   const artifact = parsePackageArtifact(
     "artifact" in parsedValue ? parsedValue.artifact : undefined,
   );
+  const delivery = "delivery" in parsedValue ? parsedValue.delivery : undefined;
+  if ("delivery" in parsedValue && delivery !== "package_only") {
+    throw new Error("Package target delivery must be package_only when set.");
+  }
+  if (delivery === "package_only" && artifact.kind !== "oci_image") {
+    throw new Error(
+      "Package target delivery package_only requires an oci_image artifact.",
+    );
+  }
   const name = parseRequiredString(
     "name" in parsedValue ? parsedValue.name : undefined,
     "Package target name",
@@ -402,12 +415,18 @@ export function parsePackageTarget(
   if (artifact.kind === "oci_image") {
     assertSafeApplicationImageTarget(name);
   }
+  if (delivery === "package_only" && !isSelectablePackageOnlyTarget(name)) {
+    throw new Error(
+      "Package-only OCI target name is not eligible for explicit selection.",
+    );
+  }
 
   return {
     artifact,
     build: parsePackageBuild(
       "build" in parsedValue ? parsedValue.build : undefined,
     ),
+    ...(delivery === "package_only" ? { delivery } : {}),
     name,
   };
 }

@@ -38,5 +38,6 @@ export type PackageBuildSpec = EnvPassthroughSpec;
 export type PackageTargetDefinition = {
   artifact: PackageArtifactDefinition;
   build: PackageBuildSpec;
+  delivery?: "package_only";
   name: string;
 };

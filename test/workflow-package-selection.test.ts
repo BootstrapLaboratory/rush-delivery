@@ -14,12 +14,14 @@ import {
 // Model only the directory reads and Git/Rush queries of canonical Detect.
 // Any request to build, read a provider file, install, or execute a package fails.
 function fixture(affected: string[]) {
+  const stages: string[] = [];
   const packageReads: string[] = [];
   const disk = (file: string) =>
     readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8");
   const targets = ["webapp", "server", "control-plane-api"];
   const repo = {
     file(path: string) {
+      stages.push(path);
       return {
         async contents() {
           if (path === ".dagger/deploy/services-mesh.yaml") {
@@ -47,6 +49,7 @@ function fixture(affected: string[]) {
   } as unknown as Directory;
   const container = {
     withExec(args: string[]) {
+      stages.push(args.join(" "));
       return Object.assign(Object.create(this), {
         async stdout() {
           if (args[0] === "git" && args[1] === "rev-parse") return "abc";
@@ -65,7 +68,7 @@ function fixture(affected: string[]) {
       });
     },
   } as unknown as Container;
-  return { repo, container, packageReads };
+  return { repo, container, packageReads, stages };
 }
 
 const defaults = {
@@ -216,6 +219,53 @@ test("actual selection guard fails closed on drift without changing direct calls
     }),
   );
   assert.doesNotThrow(() => assertWorkflowScanEvidence([], guarded));
+});
+
+test("a package-only Rush change is a PR validation input, not a workflow package or evidence request", async () => {
+  const target = "customer-image";
+  const { repo, container, packageReads, stages } = fixture([target]);
+  const liveOptions = {
+    dryRun: false,
+    applicationImageProvider: "named",
+    requireScanEvidence: true,
+  };
+  for (const eventName of ["pull_request", "push"]) {
+    const result = await planWorkflowPackages(repo, container, {
+      ...defaults,
+      eventName,
+      prBaseSha: eventName === "pull_request" ? "abc" : "",
+    });
+    assert.deepEqual(result.ciPlan.deploy_targets, []);
+    assert.deepEqual(
+      result.ciPlan.validate_targets,
+      eventName === "pull_request" ? [target] : [],
+    );
+    assert.deepEqual(result.packageTargets, []);
+    assert.equal(
+      selectedWorkflowNeedsScanEvidence(result.packageTargets, false, "named"),
+      false,
+    );
+    assert.doesNotThrow(() =>
+      assertWorkflowScanEvidence(result.packageTargets, liveOptions),
+    );
+  }
+  assert.deepEqual(packageReads, []);
+  const stageCount = stages.length;
+  await assert.rejects(
+    () =>
+      planWorkflowPackages(repo, container, {
+        ...defaults,
+        eventName: "workflow_call",
+        forceTargetsJson: '["webapp","customer-image"]',
+      }),
+    /Unsupported forced target "customer-image"/,
+  );
+  assert.deepEqual(stages.slice(stageCount), [
+    ".dagger/deploy/services-mesh.yaml",
+    ".dagger/deploy/targets/webapp.yaml",
+    ".dagger/deploy/targets/server.yaml",
+    ".dagger/deploy/targets/control-plane-api.yaml",
+  ]);
 });
 
 test("read-only probe accepts the workflow's wrapper arguments on both Dagger surfaces", () => {

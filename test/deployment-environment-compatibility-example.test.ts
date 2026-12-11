@@ -23,7 +23,7 @@ async function readJson(relativePath: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(repoRoot, relativePath), "utf8"));
 }
 
-test("compatibility fragments satisfy root, v0.10.1 and v0.10.2 schemas", async () => {
+test("compatibility fragments satisfy root and versioned provider schemas", async () => {
   const ajv = new Ajv2020({ allErrors: true });
   for (const [exampleName, schemaName] of [
     [
@@ -39,6 +39,7 @@ test("compatibility fragments satisfy root, v0.10.1 and v0.10.2 schemas", async 
       `schemas/${schemaName}`,
       `schemas/v0.10.1/${schemaName}`,
       `schemas/v0.10.2/${schemaName}`,
+      `schemas/v0.11.0/${schemaName}`,
     ]) {
       const validate = ajv.compile((await readJson(schemaPath)) as AnySchema);
       assert.equal(
@@ -126,6 +127,10 @@ async function launcherChecksums() {
 
 test("install examples verify the checksum of the precise release they download", async () => {
   const { bundled, sha256 } = await launcherChecksums();
+  assert.equal(
+    sha256["v0.10.2"],
+    "778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0",
+  );
   assert.equal(
     sha256["v0.10.1"],
     "4606a361d2d9271d5298a92ee8101bc2cda939295483db37fc7376c47a4767f0",

@@ -41,10 +41,47 @@ export async function packageDeployTargets(
   options: PackageDeployTargetsOptions = {},
 ): Promise<Directory> {
   const ciPlan = parseCiPlan(await ciPlanFile.contents());
+  const packagePlans =
+    ciPlan.deploy_targets.length === 0
+      ? []
+      : (options.packageTargets ??
+        (await preparePackageTargets(
+          repo,
+          ciPlan.deploy_targets,
+          artifactPrefix,
+        )));
+  return packageSelectedTargets(repo, packagePlans, {
+    ...options,
+    gitSha,
+    sourceRepositoryUrl,
+    dryRun,
+    deployEnvFile,
+    applicationImageProvider,
+  });
+}
 
+export async function packageSelectedTargets(
+  repo: Directory,
+  packagePlans: PreparedPackageTarget[],
+  options: Omit<PackageDeployTargetsOptions, "packageTargets"> & {
+    gitSha: string;
+    sourceRepositoryUrl: string;
+    dryRun: boolean;
+    deployEnvFile?: File;
+    applicationImageProvider: string;
+    packageOnly?: boolean;
+  },
+): Promise<Directory> {
+  const {
+    gitSha,
+    sourceRepositoryUrl,
+    dryRun,
+    deployEnvFile,
+    applicationImageProvider,
+  } = options;
   logSection("Package deploy artifacts");
 
-  if (ciPlan.deploy_targets.length === 0) {
+  if (packagePlans.length === 0) {
     console.log("[package] no deploy targets selected");
     return writePackageRuntimeMetadata(
       await canonicalizeFrameworkRuntime(
@@ -57,19 +94,20 @@ export async function packageDeployTargets(
     );
   }
 
-  const packagePlans =
-    options.packageTargets ??
-    (await preparePackageTargets(repo, ciPlan.deploy_targets, artifactPrefix));
   const hostEnv =
     options.hostEnv ??
     (await parseOptionalEnvFile(deployEnvFile, "deploy env"));
   const applicationImageProviderActivation =
     options.applicationImageProviderActivation ??
-    (await activateApplicationImageProvider(repo, packagePlans, {
-      applicationImageProvider,
-      dryRun,
-      hostEnv,
-    }));
+    (await activateApplicationImageProvider(
+      options.frameworkMetadataRepo ?? repo,
+      packagePlans,
+      {
+        applicationImageProvider,
+        dryRun,
+        hostEnv,
+      },
+    ));
   const needsRushInstall = packagePlansRequireRushInstall(packagePlans);
   const container = needsRushInstall
     ? installRush(await prepareRushContainer(repo))
@@ -80,6 +118,7 @@ export async function packageDeployTargets(
     packagePlans,
     {
       applicationImageProviderActivation,
+      packageOnly: options.packageOnly,
       scanEvidenceSocket: options.scanEvidenceSocket,
       applicationImageProvider,
       dryRun,

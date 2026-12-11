@@ -29,6 +29,10 @@ items:
     source: ../docs/rush-toolchain.md
     id: rush-toolchain
     description: Add digest-pinned, checksummed tools to the shared Rush image.
+  - title: Upgrade To v0.11.0
+    source: ../docs/upgrade-v0.11.0.md
+    id: upgrade-v0-11-0
+    description: Upgrade safely and opt in to package-only OCI.
   - title: Upgrade To v0.10.2
     source: ../docs/upgrade-v0.10.2.md
     id: upgrade-v0-10-2
@@ -160,3 +164,6 @@ tutorialItems:
       - title: 8 - Environment Profiles
         source: ../docs/tutorial/oci-application-images/08-environment-profiles.md
         id: tutorial/oci-application-images/environment-profiles
+      - title: 9 - Package-Only OCI Images
+        source: ../docs/tutorial/oci-application-images/09-package-only-images.md
+        id: tutorial/oci-application-images/package-only-images

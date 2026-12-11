@@ -1631,12 +1631,18 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.10.2",
-      resolvedDependencies: [{ digest: { gitCommit: gitSha } }],
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.11.0",
+      externalParameters: { package_target: "control-plane-api" },
+      resolvedDependencies: [
+        {
+          digest: { gitCommit: gitSha },
+          uri: "https://github.com/BootstrapLaboratory/rush-delivery.git",
+        },
+      ],
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.10.2",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.11.0",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },
@@ -1744,6 +1750,73 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     assert.equal(successOutput.includes(encodedDockerConfig), false);
     assert.equal(success.status, 0);
     assert.match(success.stdout, /signed evidence and digest-only Deploy/);
+
+    // Only the pinned Cosign verified stdout is input to this second check.
+    // Exercise both evidence types and the real byte-flip archive control.
+    const claims = path.join(tempDirectory, "claims");
+    mkdirSync(claims);
+    const writeClaim = (
+      file: string,
+      type: string,
+      subject: string,
+      predicate: unknown,
+    ) =>
+      writeFileSync(
+        path.join(claims, file),
+        JSON.stringify({
+          payloadType: "application/vnd.in-toto+json",
+          payload: Buffer.from(
+            JSON.stringify({
+              predicateType: type,
+              subject: [
+                { name: subject, digest: { sha256: imageDigest.slice(7) } },
+              ],
+              predicate,
+            }),
+          ).toString("base64"),
+        }),
+      );
+    const verifyClaims = () =>
+      spawnSync(
+        process.execPath,
+        [
+          verifierPath,
+          "--package-only-controls",
+          outputDirectory,
+          claims,
+          imageTarball,
+        ],
+        { encoding: "utf8" },
+      );
+    writeClaim(
+      "spdx",
+      "https://spdx.dev/Document",
+      repository,
+      JSON.parse(sbom),
+    );
+    assert.notEqual(verifyClaims().status, 0);
+    writeClaim(
+      "slsa",
+      "https://slsa.dev/provenance/v1",
+      repository,
+      JSON.parse(provenance),
+    );
+    assert.equal(verifyClaims().status, 0);
+    writeClaim(
+      "spdx",
+      "https://spdx.dev/Document",
+      "another-repository",
+      JSON.parse(sbom),
+    );
+    assert.notEqual(verifyClaims().status, 0);
+    writeClaim(
+      "spdx",
+      "https://spdx.dev/Document",
+      repository,
+      JSON.parse(sbom),
+    );
+    writeClaim("slsa", "https://slsa.dev/provenance/v1", repository, {});
+    assert.notEqual(verifyClaims().status, 0);
 
     // Change data, not the tar header or descriptors. Use the same verifier
     // as the live pre-Deploy readback check for all three blob classes.

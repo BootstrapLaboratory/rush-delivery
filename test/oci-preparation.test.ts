@@ -114,6 +114,7 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
     for (const name of [
       script,
       "test/scripts/lib/oci-acceptance.sh",
+      "test/scripts/lib/oci-local-source.sh",
       template,
       "dagger.json",
       "src/index.ts",
@@ -123,16 +124,29 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
     }
     await mkdir(path.join(tmp, example), { recursive: true });
     await writeFile(path.join(tmp, example, "public"), "fixture");
+    // Independent adapter test: stand in for the overlay writer.
+    await writeFile(
+      path.join(tmp, "test/scripts/build-oci-v081-matrix-fixture.mjs"),
+      'if (process.argv[2] !== "mixed-package-only-opt-in") process.exit(1);',
+    );
+    await mkdir(path.join(tmp, "src/stages/package-stage"), {
+      recursive: true,
+    });
     for (const args of [
       ["init", "-q"],
       ["add", "."],
     ])
       assert.equal(spawnSync("git", args, { cwd: tmp }).status, 0);
     await writeFile(path.join(tmp, example, "ignored-private"), "private");
+    await writeFile(
+      path.join(tmp, "src/stages/package-stage/package-only-selection.ts"),
+      "explicit local source",
+    );
     const adapter = await readFile(path.join(tmp, template), "utf8");
     assert.match(adapter, /cache: "never"/);
     for (const fn of [
-      "buildDeployTargets",
+      "buildSelectedTargets",
+      "assertPackageOnlySelection",
       "preparePackageTargets",
       "prepareApplicationImage",
     ])
@@ -150,12 +164,16 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
         "#!/usr/bin/env bash",
         "set -eu",
         'if [[ $1 == version ]]; then echo "dagger ${TEST_PIN} linux/amd64"; exit 0; fi',
-        "[[ $# == 6 && $1 == --progress=logs && $2 == -m && $4 == call && $5 == check-preparation && $6 == --repo=* ]]",
+        "[[ $1 == --progress=logs && $2 == -m && $4 == call && $5 == check-preparation && $6 == --repo=* ]]",
+        "[[ $# == 7 && $7 == '--targets-json=[\"matrix-worker\"]' ]]",
         'repo="${6#--repo=}"; [[ -f ${repo}/public && ! -e ${repo}/ignored-private ]]',
         'cmp "$3/src/index.ts" "$TEST_TEMPLATE"',
+        "[[ -f $3/src/stages/package-stage/package-only-selection.ts ]]",
         "echo do-not-disclose >&2",
         'case "$TEST_MODE" in',
-        'success) echo "' + marker + '; engine=${TEST_PIN}";;',
+        'success) echo "' +
+          marker +
+          '; engine=${TEST_PIN}; targets=control-plane-api,matrix-worker";;',
         'wrong-engine) echo "' + marker + '; engine=v0.0.0";;',
         "wrong) echo do-not-disclose;;",
         'fail) echo "engine is shutting down" >&2; exit 19;;',

@@ -25,9 +25,14 @@ base commits, and deploy tags.
 
 Validate runs generic Rush validation and target validation metadata.
 
-Build runs Rush build work for selected deploy targets.
+Build runs Rush build work for selected Package targets.
 
-Package materializes deploy artifacts and writes a package manifest.
+Package materializes artifacts and writes a package manifest. Managed Build
+and Package are driven by services-mesh selections. In a valid mixed repo,
+the explicit OCI API selects only Package metadata marked
+`delivery: package_only`, with no mesh membership, dependencies or Deploy
+metadata for those targets. Both paths use the shared Package security
+pipeline. Explicit OCI Package never enters managed Deploy or npm release.
 
 Package release reads release metadata, runs the standard Rush lifecycle, lets
 Rush own versioning/publishing behavior, and pushes release commits for package

@@ -10,11 +10,11 @@ For editor integration in external projects, prefer exact versioned schema
 URLs. For example:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/deploy-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/deploy-target.schema.json
 ```
 
 The root `https://bootstraplaboratory.github.io/rush-delivery/schemas/` URLs
-track the current release. Exact paths such as `/schemas/v0.10.2/...` are the
+track the current release. Exact paths such as `/schemas/v0.11.0/...` are the
 stable contract for projects pinned to that Rush Delivery version.
 
 ## Package Release
@@ -32,7 +32,7 @@ source of truth for package selection, version changes, changelogs, and
 publishable package rules.
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/npm-release.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/npm-release.schema.json
 
 kind: npm
 
@@ -251,14 +251,27 @@ Supported artifact types:
 - `directory`: an already-built repository directory.
 - `rush_deploy_archive`: a Rush deploy output packaged for a deploy target.
 - `oci_image`: a single-platform application image built, scanned, published,
-  signed, and handed to Deploy by immutable digest.
+  signed, and identified by immutable digest.
+
+By default a Package target belongs to the services mesh. In a repository
+with a valid managed mesh, set the top-level `delivery: package_only` on an
+OCI Package target to publish it separately with
+[`build-and-package-oci-artifacts`](entrypoints.md#build-and-package-oci-artifacts).
+It must name a real Rush project and have no mesh entry or Deploy YAML;
+managed services cannot name it in `deploy_after`. The field cannot be null
+or used for directory/Rush archive artifacts. An unmarked Package target
+outside the mesh is still an error. OCI image paths used by package-only
+targets must not collide with those of other Package targets.
+Package-only target names must also be selectable: CLI option-like names
+(leading `-`) and reserved object names such as `constructor` are rejected
+by the versioned schema and parser.
 
 An OCI artifact declares a repository-relative build `context`, a Dockerfile
 inside that context, a relative image name, one explicit `platform`, and a
 scanner policy:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/package-target.schema.json
 name: control-plane-api
 
 artifact:
@@ -289,7 +302,7 @@ Illustrative provider metadata (replace the example registry and namespace with
 an accepted registry recipe):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.10.2/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.11.0/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
