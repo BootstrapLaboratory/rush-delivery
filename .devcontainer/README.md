@@ -1,6 +1,6 @@
 # Rebuilding the Linux rootless Podman devcontainer
 
-This checkout uses a Docker CLI against **the host user's Podman API**. If moving from the old root profile, [migrate the editor data first](#before-the-first-rebuild-bring-the-editor-profile-across). Then open the main checkout in the editor; that checkout's Compose file configures the devcontainer, not the file in another Git worktree. Run **Dev Containers: Rebuild Container**. Do not select any option that deletes volumes. The host editor must inherit `XDG_RUNTIME_DIR`; `$XDG_RUNTIME_DIR/podman/podman.sock` must already exist and be usable by the host user.
+This checkout uses a Docker CLI against **the host user's Podman API**. If moving from the old root profile, [migrate the home first](#before-the-first-rebuild-migrate-the-home). Then open the main checkout in the editor; that checkout's Compose file configures the devcontainer, not the file in another Git worktree. Run **Dev Containers: Rebuild Container**. Do not select any option that deletes volumes. The host editor must inherit `XDG_RUNTIME_DIR`; `$XDG_RUNTIME_DIR/podman/podman.sock` must already exist and be usable by the host user.
 
 The session, terminal and project commands run as `node` (1000:1000); `sudo -n` is available for intentional administrative work. Podman's `keep-id:uid=1000,gid=1000` maps the invoking host user to that account even when the host UID is 1001. **Do not recursively chown the checkout before or after rebuild.** Container root in the old namespace was the host user, not host root. If preflight refuses a path, inspect it with `stat` on both sides and check the mapping; only consider a targeted ownership repair after identifying an actual foreign owner. Do not use global Git safe-directory exceptions or make the socket world-writable.
 
@@ -10,22 +10,33 @@ The only host runtime bind is the Podman socket directory, so socket replacement
 
 - `/workspace`: a host bind mount, including `.git`, branch refs and objects.
 - `/home/node`: named volume `rush-delivery-dev-node-home` for the developer's home, private tools and long-lived linked worktrees. Never place the only copy of a worktree under a container's `/tmp`. Do not clone a nested checkout into the consumer source tree to make it persistent.
-- The previous `/root` volume is **not mounted** into the new session and is **not deleted**. Use normal login/setup for tools that require it; do not copy credentials wholesale. Editor sessions and their in-memory context are not Git data.
+- The previous `/root` volume is **not mounted** into the new session and is **not deleted**. Keep it as the recovery copy. Both homes contain private data.
 - `/tmp` and the container writable layer are disposable. Git commits survive there **only** when the shared Git object store is elsewhere. Uncommitted and ignored files require a separate copy.
 
-## Before the first rebuild: bring the editor profile across
+## Before the first rebuild: migrate the home
 
 For the December root-to-node migration, **do this before opening the new container**. Finish active work, close all Stable and Insiders windows connected to this checkout and stop any other writers using either home volume. Keep them closed throughout the copy. In a **host terminal**, from the main checkout, as the same regular Linux user that owns the rootless Podman service, run:
 
 ```bash
-bash .devcontainer/scripts/migrate-editor-home.sh
+bash .devcontainer/scripts/migrate-home.sh --dry-run
 ```
 
-The helper requires the two existing named volumes and the previously verified local devcontainer image. It uses no network, socket, source checkout or registry login inside the copy container. The old volume is read-only; the new files are written as `node`. If a volume is in use, the command prints the container IDs and stops. Inspect them on the host with `podman ps`; if the old devcontainer is still running after all its windows closed, stop **that container only** with `podman stop <confirmed-id>` and rerun. Do not stop unrelated containers. A missing image, an unexpected history format or a pre-existing destination profile is a stop condition; do not delete a volume to force a retry. If interrupted during final moves, retain both volumes and inspect the new profile and private staging directory before retrying.
+Preview (also the default with no arguments) mounts **both** homes read-only. Review the selected top-level entries, byte counts, exclusions and conflicting paths locally. File contents, tokens, key material and hashes are not printed. If a volume is in use, inspect the reported IDs with `podman ps`. Only if you confirm it is the old devcontainer and all editor windows have closed, run `podman stop <confirmed-id>` and retry. Do not stop unrelated containers.
 
-The copy includes active remote extensions from each channel's install index, machine and user settings, keybindings and snippets when present, and local Codex conversation files, session index and conversation databases. It adjusts the extension and thread indexes for the new home and the four saved worktrees, without rewriting the original conversation text. Active editor processes, host-side VS Code preferences, local edit history, extension-specific private storage, credentials, historical tool configuration and logs are outside this migration. Sign in again if prompted. Transcripts and settings are **private**: any sensitive text already embedded in them remains there. Do not upload either volume.
+If the plan looks right, keep the volumes offline and run:
 
-On success the command reports the number of verified conversation files and installed extension entries. Rebuild without deleting volumes, reopen the same `/workspace`, check **Extensions: Installed** in the remote window and check one remote setting. In Codex, open this thread **and one older thread** and confirm their messages load. If anything is missing, keep both volumes and the counts; the old profile remains the recovery copy. Reopening stored history is not the same as resuming an interrupted process.
+```bash
+bash .devcontainer/scripts/migrate-home.sh --apply
+```
+
+The helper uses the two existing named volumes and the pinned local image; there is no pull, network, host socket or checkout inside it. The source stays read-only. Regular files are staged and verified by SHA-256; new files belong to `node`, with only the source owner's access bits retained. Symlinks are copied as links, not followed. Absolute links under `/root` are relocated; other external targets must be supplied separately. This is a working profile, not a filesystem clone: hard-link relationships, ACLs, extended attributes and special permission bits are not reproduced.
+
+- **Included by default:** unknown personal files, shell and Git configuration, SSH keys, file-backed gh and GPG credentials, local tools, VS Code settings, extensions and private extension data, Codex settings, auth and persisted chats. Do not upload the volumes or the conflict directory. An external keyring or hardware key is not part of the old home.
+- **Left on the old volume:** sockets and FIFOs, the December worktree recovery archive, and specifically named caches, logs, runtime files, locks and lifecycle markers (see the [exclusion list](scripts/migrate_home.py)). Unknown lockfiles and SQLite WALs are not generically discarded. The staged extension indexes and Codex thread paths are relocated; arbitrary config files, chat text and extension databases are not searched and rewritten. Review custom absolute paths yourself.
+- **On collision:** existing destination files win. Older conflicting entries are saved under `/home/node/.rush-home-migration-conflicts/` with their relative paths. For credentials, editor profiles, oh-my-zsh, worktrees and the beta CLI, a conflicting subtree is kept together; do not merge two live databases by hand. Compare shell startup customizations with the new container's managed defaults.
+- **On failure:** keep both volumes, **do not rebuild yet**. A staging directory named `.rush-home-migration-incomplete` blocks automatic retry. An interruption during publication may have added some files; inspect the staging and destination before recovery. A successful apply writes `.rush-home-migration-complete` and also refuses to run again.
+
+After rebuild, confirm `id`, check `gh auth status` locally (do not use `--show-token`), and verify an expected Git remote with a normal read-only operation. Inspect remote **Extensions: Installed** and one setting in the same `/workspace`; open this Codex thread and an older one. An agent process and an already unlocked key do not survive restart. Keep the old volume until these checks and the worktree checks below pass.
 
 ## After rebuild
 
