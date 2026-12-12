@@ -542,6 +542,43 @@ digest lookup or D1–D6 workload checks ran: there was no usable API to
 qualify. This identifies the refused operation, not the precise host policy
 or a limitation of all Podman versions or Dagger runners.
 
+### Local checkout control — explicit socket versus shared engine (2026-12-12 UTC)
+
+Run `timeout 400 dagger --silent run node test/scripts/run-managed-test-socket-boundary.mjs`.
+The [transport prototype](../test/scripts/run-managed-test-socket-boundary.mjs)
+uses a synthetic checkout and an invocation-local recording Unix socket
+outside it. The listener only answers one HTTP route; it **never forwards**
+to a daemon. The real CLI's ambient host Podman configuration stays in place.
+
+- Handshake confirmed Dagger CLI and engine `v0.21.12`. With input omitted,
+  this **prototype**, not the released command, returned the prerequisite
+  message with zero builds and zero requests. With the typed Dagger socket
+  explicitly supplied, the selected Rush test as `1001:1002` received its
+  unique run token from exactly one `GET /_ping`. Actual Rush build, lint
+  and verify subprocesses had neither `DOCKER_HOST` nor a connectable socket
+  at the projected path (ENOENT). Verify ran on the post-lint sibling while
+  the listener remained live. The source checkout fingerprint was unchanged.
+- Separately, as the **operator** through the devcontainer Docker CLI 29.5.2
+  against the existing Podman 6.3.0-dev (not via a socket in project tests),
+  inspected already-cached `alpine:3.16.3`: two RepoDigests, first digest
+  resolved locally to the same image ID. With pulls disabled, a disposable
+  linux/amd64 workload ran as 65532:65532, no network, read-only rootfs,
+  zero effective capabilities, no-new-privileges and seccomp filter mode.
+  Effective cgroup values: memory 64 MiB, swap 0, PID limit 32, CPU quota
+  50000/100000. A bounded write exceeded its 1 MiB local tmpfs with ENOSPC.
+- Two **overlapping** containers shared a named local-driver tmpfs: a helper
+  wrote a marker, the workload read it and exceeded the 1 MiB volume quota
+  with ENOSPC. The first, sequential attempt (no live mount between
+  containers) did not pass the readback/quota control; do not use that run
+  as sharing evidence. Removed the probe-owned containers and volumes, and
+  checked the overlapping run's label inventory was empty. Did not touch
+  the supplier's engine lifecycle or remove the cached image.
+
+These are component results in the same kind of local environment as the
+client's. They are **not** a Python Docker SDK conformance run through Dagger
+on a fresh job-owned store, proof of isolation between jobs or proof that
+the supplier destroys its engine/store. Both OCI checkboxes remain open.
+
 **Next OCI prerequisite:** a trusted supplier must make an exclusive engine
 and writable store available for a positive local or CI experiment. The
 above refusals are historical results for two attempted provisioning methods,
