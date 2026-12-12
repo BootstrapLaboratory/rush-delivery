@@ -634,7 +634,37 @@ sends a fixed marker and ends its write side. The same client gets
 `withUnixSocket`; the harness exits 1. This reproduces a stream-completion
 difference independently of Podman, images, Rush or the client's code.
 
-**Remaining Phase 3 work:** qualify a transport fix against the minimal
+**Transport diagnosis (2026-12-12 UTC).** Dagger's
+[v0.21.12 socket provider](https://github.com/dagger/dagger/blob/v0.21.12/engine/client/socket.go)
+calls the shared copy loop without a server-side close notification. When
+the host stops sending first, the loop reading the host socket finishes, but
+the RPC waits for the opposite direction. A reader waiting for EOF before
+closing its own connection therefore stalls. Upstream
+[PR #15166](https://github.com/dagger/dagger/pull/15166) signals EOF explicitly
+without closing the reverse direction. Both CLI and engine need the fix.
+
+Local A/B: built the unmodified `copy.go` and generated `ssh.pb.go` from
+`v0.21.12` and from upstream commit
+`6cc2b4e83fa7f64d1788f3d2b6a8df72fa66f245` in a temporary Go module.
+Used real bidirectional gRPC over private Unix sockets with the same server
+and client call patterns as Dagger. The baseline received the bytes but
+timed out waiting for EOF. The fixed transport passed five repetitions,
+including sending bytes in the reverse direction **after** receiving EOF.
+Using the same explicitly selected Podman socket and the same labelled Alpine
+container, standard docker-py 7.1.0 attached exec timed out after 5s through
+the baseline and returned exactly `(0, b"safe-test\n")` **3/3** through the
+upstream transport. The fixture was removed and its label inventory was empty.
+This tests the transport, not a complete patched Dagger CLI/engine or a Rush release.
+
+As of this check, the [latest stable Dagger release](https://github.com/dagger/dagger/releases/latest)
+is still v0.21.12; the fix is absent from that tag. The two tested fixed
+files also match [v1.0.0-beta.32](https://github.com/dagger/dagger/tree/v1.0.0-beta.32/internal/buildkit/session/sshforward)
+byte-for-byte. That source tag is not a qualified upgrade or a reason to
+silently switch the project to a beta. Prefer a stable upstream backport;
+if earlier integration evidence is needed, seek approval to test a separately
+identified, matching CLI/engine candidate without replacing the supported pair.
+
+**Remaining Phase 3 work:** qualify a complete candidate pair against the minimal
 regression (require bytes **and** EOF on both paths), then the unchanged
 high-level SDK call with its exact output/exit. No client-side workaround,
 silent timeout-as-EOF, or test-only substitute for attached exec. Rerun the
