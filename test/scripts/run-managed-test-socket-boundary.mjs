@@ -41,6 +41,15 @@ const f = fixture();
 let before;
 let checkpoint = "fixture";
 const sourceSocket = real ? args[1] : path.join(f.scratch, "ping.sock");
+// Non-secret stand-ins on the CLI host only. Do not copy them onto the
+// project container. The selected pytest must reject a future env leak.
+const releaseEnv = [
+  "RD_OCI_GHCR_TOKEN",
+  "RD_OCI_COSIGN_PRIVATE_KEY",
+  "RD_OCI_COSIGN_PASSWORD",
+];
+if (real)
+  for (const key of releaseEnv) process.env[key] = "synthetic-" + nonce;
 const calls = [];
 const server = http.createServer((req, res) => {
   calls.push(req.method + " " + req.url);
@@ -93,6 +102,7 @@ from pathlib import Path
 
 def test_real_oci_sdk():
     assert (os.getuid(), os.getgid()) == (1001, 1002)
+    assert all(key not in os.environ for key in ${JSON.stringify(releaseEnv)})
     assert os.environ["DOCKER_HOST"] == "unix:///tmp/rd-test-api.sock"
     try:
         p = subprocess.run(["/usr/bin/python3", "-I", "/workspace/ci/managed-test-oci-probe.py"],
