@@ -1,8 +1,8 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 2 contract amended after review. Phase 3 started: the unprivileged
-nested Docker candidate failed its startup prerequisite on the pinned engine.
+Phase 2 contract amended after review. Phase 3: 3/5 gates complete; neither
+tested nested rootless candidate (Docker or Podman) started on this runner.
 Backend decision required; no product integration or release.** Baseline:
 Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
 Dagger CLI **and** engine `v0.21.12`. Proposed release: **v0.13.0**, an
@@ -37,9 +37,9 @@ project, environment variable, database layout or CI provider in core.
 
 Read [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md)
 and [development/release guidance](../docs/development.md). Continue from the
-Phase 1 worktree. If moving to a fresh checkout, transfer **both this task
-and the [baseline harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)**;
-a branch name alone does not carry uncommitted files. The tag is the comparison
+feature worktree. Local commit `2a50135` records this task, the
+[baseline harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)
+and the independent non-OCI controls together. The tag is the comparison
 point, not the edit target. Baseline self-check evidence is recorded below.
 Treat each phase's checks as exit criteria: record commit, command, status
 and safe evidence; leave blocked items unchecked. Use a separate reviewer
@@ -499,6 +499,30 @@ JS
 | Ordinary nested rootless Docker candidate | Startup prerequisite refused. Reject this candidate **on this runner under the agreed permissions**. The official [rootless-in-Docker notes](https://docs.docker.com/engine/security/rootless/tips/#rootless-docker-in-docker) describe a privileged outer container; this attempt did not request one. |
 | D1–D6 | Not qualified. No Docker SDK ping, preload, digest lookup, container, quota or isolation check ran against a nested daemon. The client's engine remains a separate observation. |
 | PostgreSQL/Redis, one-shot test workspace and private failure diagnostics | Independent of this refusal; see the subsequent checkpoint below. |
+
+### Local checkpoint — disposable rootless Podman (2026-12-12 UTC)
+
+The client's passing run used a pre-existing rootless host Podman socket
+and a pre-populated Alpine image store. Inventory reports `6.3.0-dev`, not
+a version captured by that run. It is evidence for their suites' API usage,
+not clean startup, image preload, or per-run engine disposal.
+
+Starting from `2a50135`, run the [startup probe](../test/scripts/run-managed-rootless-podman-probe.mjs)
+from the checkout: `timeout 120 dagger --silent run node test/scripts/run-managed-rootless-podman-probe.mjs`.
+CLI/engine handshake: `v0.21.12/v0.21.12`. Public `quay.io/podman/stable`
+linux/amd64 manifest `sha256:3c692f6ec1adc26503f4d394f81d0e64ec3eefbfab97c3c02f990430354f165f`
+reported **Podman 6.2.1**. The ordinary container ran as image user `podman`
+(1000:1000), with subordinate UID/GID entries, a fresh graphroot/runroot
+and VFS storage. The service attempted to bind a private Unix socket inside
+the container. No host files, sockets, port publication or added privileges.
+
+**Result:** `podman system service` exited **125** before a successful local
+`/_ping`; its error contained `cannot clone: Operation not permitted` and
+`cannot re-exec`. The probe reports this specific refusal as exit **42**,
+not a passing test or outer timeout. No separate Python client, preload,
+digest lookup or D1–D6 workload checks ran: there was no usable API to
+qualify. This identifies the refused operation, not the precise host policy
+or a limitation of all Podman versions or Dagger runners.
 
 **Pending OCI decision:** a distinct disposable runner/VM backend requires
 owner authorization covering provisioning, reachability, cleanup and trust
