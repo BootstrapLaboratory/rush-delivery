@@ -2,6 +2,8 @@
 set -euo pipefail
 
 OCI_EXAMPLE_TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${OCI_EXAMPLE_TEST_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 OCI_EXAMPLE_REPO_ROOT="$(cd -- "${OCI_EXAMPLE_TEST_DIR}/../.." && pwd)"
 OCI_EXAMPLE_SOURCE="${OCI_EXAMPLE_REPO_ROOT}/examples/oci-application-image-rush-repo"
 OCI_EXAMPLE_GIT_SHA="0123456789abcdef0123456789abcdef01234567"

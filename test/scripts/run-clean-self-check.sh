@@ -2,6 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 TEMP_ROOT="${TMPDIR:-/tmp}"
 CLEAN_SOURCE="$(mktemp -d "${TEMP_ROOT%/}/rush-delivery-self-check.XXXXXX")"

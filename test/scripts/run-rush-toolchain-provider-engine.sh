@@ -2,6 +2,8 @@
 set -euo pipefail
 
 RUSH_TOOLCHAIN_PROVIDER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${RUSH_TOOLCHAIN_PROVIDER_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 RUSH_TOOLCHAIN_PROVIDER_REPO_ROOT="$(cd "${RUSH_TOOLCHAIN_PROVIDER_DIR}/../.." && pwd)"
 RUSH_TOOLCHAIN_PROVIDER_EXAMPLE="${RUSH_TOOLCHAIN_PROVIDER_REPO_ROOT}/examples/oci-application-image-rush-repo"
 RUSH_TOOLCHAIN_PROVIDER_TEMP_ROOT="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"

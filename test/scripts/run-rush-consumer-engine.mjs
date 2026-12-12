@@ -13,6 +13,9 @@ import {
 } from "./lib/rush-consumer-fixture.mjs";
 import { runLockMatrix } from "./lib/consumer-lock-matrix.mjs";
 
+import { requireCandidateHost } from "./lib/candidate-host.mjs";
+
+requireCandidateHost();
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const mode = process.argv[2] ?? "smoke";
 assert.ok(
@@ -21,11 +24,6 @@ assert.ok(
   ),
 );
 if (mode.startsWith("locks")) {
-  assert.equal(process.env.DAGGER_LEAVE_OLD_ENGINE, "true");
-  assert.match(
-    process.env.DAGGER_ENGINE ?? "",
-    /^container\+docker:\/\/rd-beta32-[a-zA-Z0-9-]+$/,
-  );
   if (mode === "locks")
     assert.ok(
       process.getuid() > 0,

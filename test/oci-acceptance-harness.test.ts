@@ -791,6 +791,8 @@ test("OCI acceptance runner preserves a controlled diagnostic on early failure",
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: sentinel,
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "6",
@@ -812,6 +814,8 @@ test("OCI acceptance runner preserves a controlled diagnostic on early failure",
     const incompatibleRuntime = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: sentinel,
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
@@ -850,6 +854,8 @@ test("OCI acceptance reports temp cleanup failure and cannot turn it into succes
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: "temp-cleanup-sentinel",
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "6",
@@ -914,6 +920,8 @@ test("OCI acceptance resets setup diagnostics after successful key generation", 
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "1",
         OCI_ACCEPTANCE_REGISTRY: "registry.example",
@@ -1013,6 +1021,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         GITHUB_TOKEN: ambientGitHubToken,
         OCI_ACCEPTANCE_CLEANUP_HOOK: cleanupHook,
@@ -1059,6 +1069,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const afterBoundary = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_PUBLICATION_BOUNDARY: "true",
         GITHUB_TOKEN: ambientGitHubToken,
@@ -1090,6 +1102,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const imageFinalization = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_IMAGE_FINALIZATION: "true",
         GITHUB_TOKEN: ambientGitHubToken,
@@ -1117,6 +1131,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const protectedOutput = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_PROTECTED_OUTPUT: "explicit-registry-token",
         GITHUB_TOKEN: ambientGitHubToken,

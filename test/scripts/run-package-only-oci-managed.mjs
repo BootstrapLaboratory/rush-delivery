@@ -6,6 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { requireCandidateHost } from "./lib/candidate-host.mjs";
+
+requireCandidateHost();
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const builder = fileURLToPath(
   new URL("build-oci-v081-matrix-fixture.mjs", import.meta.url),

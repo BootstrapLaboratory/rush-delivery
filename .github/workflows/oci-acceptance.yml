@@ -7,8 +7,13 @@ permissions:
   contents: read
   packages: write
 
+env:
+  DAGGER_LEAVE_OLD_ENGINE: 'true'
+
 jobs:
   package-only-live:
+    env:
+      DAGGER_ENGINE: container+docker://rd-beta32-package-${{ github.run_id }}-${{ github.run_attempt }}
     if: github.event_name == 'workflow_dispatch' && github.repository == 'BootstrapLaboratory/rush-delivery'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -23,6 +28,8 @@ jobs:
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: v1.0.0-beta.32
+      - name: Provision isolated candidate
+        run: bash test/scripts/ci-candidate-engine.sh
       - name: Run isolated mixed-repository acceptance
         id: mixed
         env:
@@ -48,6 +55,8 @@ jobs:
   live-oci:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      DAGGER_ENGINE: container+docker://rd-beta32-live-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -61,6 +70,8 @@ jobs:
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: v1.0.0-beta.32
+      - name: Provision isolated candidate
+        run: bash test/scripts/ci-candidate-engine.sh
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile
@@ -76,15 +87,11 @@ jobs:
           # No scanner inputs or registry credentials exist at this step.
           # Preserve startup diagnostics even if the SDK constructor fails.
           if ! dagger --progress=plain call ping >"${RUNNER_TEMP}/ping.out" 2>"${RUNNER_TEMP}/ping.log"; then
-            tail -80 "${RUNNER_TEMP}/ping.log" >&2
+            echo 'Cold module ping failed before credentials were supplied.' >&2
             exit 1
           fi
-          sed -E 's/\x1B\[[0-9;]*m//g' "${RUNNER_TEMP}/ping.log" >"${RUNNER_TEMP}/ping.plain"
-          if ! grep -E 'client-version=v0\.21\.12([[:space:]"]|$)' "${RUNNER_TEMP}/ping.plain" | grep -E 'server-version=v0\.21\.12([[:space:]"]|$)'; then
-            tail -80 "${RUNNER_TEMP}/ping.plain" >&2
-            echo 'Cold ping did not confirm both pinned handshake versions.' >&2
-            exit 1
-          fi
+          source test/scripts/lib/candidate-engine.sh
+          rd_check_handshake "${RUNNER_TEMP}/ping.log"
           if [[ $(cat "${RUNNER_TEMP}/ping.out") != 'rush-delivery ready' ]]; then
             echo 'Cold ping returned unexpected stdout.' >&2
             exit 1
@@ -148,6 +155,8 @@ jobs:
   v081-live-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      DAGGER_ENGINE: container+docker://rd-beta32-matrix-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout exact acceptance source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -161,6 +170,8 @@ jobs:
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: v1.0.0-beta.32
+      - name: Provision isolated candidate
+        run: bash test/scripts/ci-candidate-engine.sh
 
       - name: Install pinned project dependencies
         run: yarn install --frozen-lockfile

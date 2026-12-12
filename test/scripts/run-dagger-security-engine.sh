@@ -2,6 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
+# SDK clients launched directly by Node must not download a different CLI.
+_EXPERIMENTAL_DAGGER_CLI_BIN="$(command -v dagger)"
+export _EXPERIMENTAL_DAGGER_CLI_BIN
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 PROGRESS_TEST_DIR=""
 

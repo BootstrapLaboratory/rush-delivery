@@ -615,6 +615,7 @@ run_reserved_env_attack() {
 	node "${OCI_V081_MATRIX_VERIFY}" reserved-env-attack "${captured_log}"
 }
 
+source "${OCI_V081_MATRIX_SCRIPT_DIR}/lib/candidate-engine.sh"
 case "${1-}" in
 --list)
 	list_scenarios
@@ -639,6 +640,7 @@ case "${1-}" in
 		exit 1
 	}
 	oci_v081_matrix_require_commands
+	rd_require_candidate
 	run_live_scenario "$2" "$3"
 	exit 0
 	;;
@@ -649,6 +651,7 @@ case "${1-}" in
 	;;
 esac
 
+rd_require_candidate
 oci_v081_matrix_require_commands
 OCI_V081_MATRIX_TEMP="$(mktemp -d "${OCI_V081_MATRIX_TEMP_ROOT%/}/rush-delivery-v081-matrix.XXXXXX")"
 trap cleanup EXIT

@@ -107,7 +107,7 @@ func main() {
 }
 GOSRC
 	# ipc is a fresh, short /tmp/rd-ipc.XXXXXXXX directory, never operator data.
-	dagger --no-mod --silent -c "container | from golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648 | with-file /src/receiver.go \$(host | file ${ipc}/receiver.go) | with-env-variable CGO_ENABLED 0 | with-env-variable GOOS ${os} | with-env-variable GOARCH ${arch} | with-env-variable GOARM 7 | with-env-variable GOPROXY off | with-env-variable GOTOOLCHAIN local | with-exec --args=/usr/local/go/bin/go,build,-trimpath,-buildvcs=false,-o,/out/receiver,/src/receiver.go | file /out/receiver | export ${ipc}/receiver" >/dev/null || rush_delivery_local_die "Dagger could not prepare the private evidence receiver"
+	dagger -M --silent -c "container | from golang@sha256:3ad57304ad93bbec8548a0437ad9e06a455660655d9af011d58b993f6f615648 | with-file /src/receiver.go \$(host | file ${ipc}/receiver.go) | with-env-variable CGO_ENABLED 0 | with-env-variable GOOS ${os} | with-env-variable GOARCH ${arch} | with-env-variable GOARM 7 | with-env-variable GOPROXY off | with-env-variable GOTOOLCHAIN local | with-exec --args=/usr/local/go/bin/go,build,-trimpath,-buildvcs=false,-o,/out/receiver,/src/receiver.go | file /out/receiver | export ${ipc}/receiver" >/dev/null || rush_delivery_local_die "Dagger could not prepare the private evidence receiver"
 	chmod 0700 "${ipc}/receiver"
 }
 

@@ -2,6 +2,8 @@
 set -euo pipefail
 
 RUSH_TOOLCHAIN_ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${RUSH_TOOLCHAIN_ENGINE_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 RUSH_TOOLCHAIN_REPO_ROOT="$(cd "${RUSH_TOOLCHAIN_ENGINE_DIR}/../.." && pwd)"
 export RUSH_TOOLCHAIN_EXAMPLE_ROOT="${RUSH_TOOLCHAIN_REPO_ROOT}/examples/oci-application-image-rush-repo"
 export RUSH_TOOLCHAIN_METADATA_FIXTURE="${RUSH_TOOLCHAIN_REPO_ROOT}/test/fixtures/rush-toolchain.yaml"

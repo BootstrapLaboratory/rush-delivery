@@ -131,7 +131,7 @@ try {
   f.commit();
   const before = fingerprint(f.repo);
   await connection(async () => {
-    assert.equal(await dag.version(), "v0.21.12");
+    assert.equal(await dag.version(), "v1.0.0-beta.32+1a5c6d85");
     const project = dag.host().directory(f.repo);
     const toolchain = await prepareRushContainer(project);
     const prepared = logsOnly

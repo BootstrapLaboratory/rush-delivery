@@ -2,6 +2,8 @@
 set -euo pipefail
 
 LOCAL_SOURCE_ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${LOCAL_SOURCE_ENGINE_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 LOCAL_SOURCE_REPO_ROOT="$(cd "${LOCAL_SOURCE_ENGINE_DIR}/../.." && pwd)"
 LOCAL_SOURCE_FIXTURE="${LOCAL_SOURCE_REPO_ROOT}/test/fixtures/local-source-repo"
 LOCAL_SOURCE_TEMP_DIR="$(mktemp -d)"
