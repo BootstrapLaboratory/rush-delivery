@@ -13,4 +13,7 @@ export function prepareConsumer(mode: "fresh" | "existing" | "v1" | "absent"): {
   cleanup(): void;
 };
 
-export function fingerprint(repo: string): string;
+export function fingerprint(
+  repo: string,
+  options?: { exceptRootLock?: boolean },
+): string;

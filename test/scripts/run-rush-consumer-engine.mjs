@@ -11,10 +11,28 @@ import {
   dependency,
   stages,
 } from "./lib/rush-consumer-fixture.mjs";
+import { runLockMatrix } from "./lib/consumer-lock-matrix.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const mode = process.argv[2] ?? "smoke";
-assert.ok(["smoke", "local", "git", "release"].includes(mode));
+assert.ok(
+  ["smoke", "local", "git", "release", "locks", "locks-diagnostic"].includes(
+    mode,
+  ),
+);
+if (mode.startsWith("locks")) {
+  assert.equal(process.env.DAGGER_LEAVE_OLD_ENGINE, "true");
+  assert.match(
+    process.env.DAGGER_ENGINE ?? "",
+    /^container\+docker:\/\/rd-beta32-[a-zA-Z0-9-]+$/,
+  );
+  if (mode === "locks")
+    assert.ok(
+      process.getuid() > 0,
+      "Qualification requires a non-root CLI host",
+    );
+  console.log("Lock matrix:", mode, "CLI host UID:", process.getuid());
+}
 let moduleRef = root;
 if (mode === "release") {
   const { RELEASE_SMOKE_REF: ref, RELEASE_SMOKE_EXPECTED_SHA: expected } =
@@ -43,7 +61,11 @@ const settings = {
 try {
   const { stdout: version } = await exec("dagger", ["version"], settings);
   assert.ok(
-    version.split("\n").some((line) => line.trim().split(/\s+/).join(" ") === "version: " + engine),
+    version
+      .split("\n")
+      .some(
+        (line) => line.trim().split(/\s+/).join(" ") === "version: " + engine,
+      ),
     "Unexpected Dagger CLI version",
   );
   const ping = await exec(
@@ -103,13 +125,18 @@ function assertOutput(f, dir, target, python) {
 async function local(id, managed = false) {
   const f = prepareConsumer(id);
   const target = managed ? "control-plane-api" : "matrix-worker";
+  // This smoke covers an immutable consumer checkout. Lock creation in the
+  // default workspace and verification of seeded copies are tested in locks.
+  const workspace = path.join(f.scratch, "external workspace");
+  fs.mkdirSync(workspace);
+  execFileSync("git", ["init", "-q", workspace]);
   const before = fingerprint(f.repo);
   const out = path.join(f.scratch, "planned");
   let step = "metadata";
   async function call(...args) {
     return exec(
       "dagger",
-      ["-m", moduleRef, "--progress=plain", "call", ...args],
+      ["-W", workspace, "-m", moduleRef, "--progress=plain", "call", ...args],
       {
         ...settings,
         env: consumerCliEnv(settings.env),
@@ -187,6 +214,8 @@ async function local(id, managed = false) {
   console.log("Rush consumer passed:", id, target, f.ids.join(":"), f.sha);
 }
 if (mode === "smoke" || mode === "release") await local("fresh");
+if (mode.startsWith("locks"))
+  await runLockMatrix({ moduleRef, settings, assertOutput });
 if (mode === "local") {
   // Distinct concurrent client sessions and workspaces, sharing only engine caches.
   const both = await Promise.allSettled([local("fresh"), local("existing")]);

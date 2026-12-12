@@ -101,10 +101,11 @@ export function prepareConsumer(mode) {
 
 // Include .git, file modes, and numeric ownership. Timestamps are not part of
 // the assertion: reading a checkout can legitimately update its access times.
-export function fingerprint(repo) {
+export function fingerprint(repo, { exceptRootLock = false } = {}) {
   const hash = createHash("sha256");
   function walk(dir) {
     for (const entry of fs.readdirSync(dir).sort()) {
+      if (exceptRootLock && dir === repo && entry === "dagger.lock") continue;
       const file = path.join(dir, entry);
       const state = fs.lstatSync(file);
       const { uid, gid, mode } = state;
