@@ -30,12 +30,12 @@ selected target truly needs them.
 
 ## Dagger Engine Version Updates
 
-When changing [`../dagger.json`](../dagger.json) `engineVersion`, keep every
-developer runtime on the same Dagger version before validating the module.
+On the v1 qualification branch, keep the CLI and engine on the exact candidate
+in the [devcontainer pin](../.devcontainer/Dockerfile) and generate the
+[native module](../dagger-module.toml) with its pinned SDK.
 
 - Update the local Dagger CLI in the current environment to the matching
-  version. A module with `engineVersion: "vX.Y.Z"` is not validly tested by an
-  older `dagger` binary.
+  version. Verify the CLI and server versions in the connection handshake.
 - Update [`../.devcontainer/Dockerfile`](../.devcontainer/Dockerfile)
   `ARG DAGGER_VERSION=` to the same version without the leading `v`, matching
   the existing Dockerfile release URL format.

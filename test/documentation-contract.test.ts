@@ -603,8 +603,8 @@ test("the documented run_as configurations, probe and packaging command match th
   const digest = createHash("sha256")
     .update(await readRepoFile("github-action/rush-delivery-local"))
     .digest("hex");
-  assert.equal(manifest.bundled, currentRelease);
-  assert.equal(manifest.sha256[currentRelease], digest);
+  assert.ok([currentRelease, "unreleased"].includes(manifest.bundled));
+  assert.equal(manifest.sha256[manifest.bundled], digest);
   for (const doc of [
     "docs/local-copy-source-imports.md",
     "docs/tutorial/oci-application-images/README.md",
@@ -613,7 +613,7 @@ test("the documented run_as configurations, probe and packaging command match th
     assert.ok(
       source.includes(`/download/${currentRelease}/rush-delivery-local`),
     );
-    assert.ok(source.includes(digest));
+    assert.ok(source.includes(manifest.sha256[currentRelease]));
   }
 });
 

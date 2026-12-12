@@ -1,6 +1,7 @@
 {
-  "bundled": "v0.12.0",
+  "bundled": "unreleased",
   "sha256": {
+    "unreleased": "a1aa093ec915ba630c74d8d64d935e2a4c618c063d60dda9027143c139fc2f52",
     "v0.12.0": "778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0",
     "v0.11.0": "778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0",
     "v0.10.2": "778732b8ba411b560d1116782a71cc089e39b67fdec27e13cd87a3bdcfed70e0",
