@@ -1,10 +1,12 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 3: 3/5 gates complete. OCI qualification uses an explicitly supplied
-Docker-compatible endpoint. The project/operator owns its isolation policy;
-Rush Delivery does not require or provision a dedicated engine. No implementation or release
-of the feature.** Baseline:
+Phase 3: 4/5 gates complete. Hold Phase 4: standard Python Docker SDK attached
+exec times out on the projected socket; the direct control passes.** See the
+[real endpoint results and exit criterion](#real-endpoint-results-and-exit-criterion).
+The project/operator owns the supplied engine's isolation policy; no dedicated
+engine is required by Rush Delivery. No product implementation or release.
+Baseline:
 Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
 Dagger CLI **and** engine `v0.21.12`. Proposed release: **v0.13.0**, an
 opt-in minor feature; confirm the next available minor with the owner before
@@ -588,14 +590,58 @@ to a daemon. The real CLI's ambient host Podman configuration stays in place.
   checked the overlapping run's label inventory was empty. Did not touch
   the supplier's engine lifecycle or remove the cached image.
 
-These are component results, not an end-to-end Python Docker SDK run through
-Rush. Under the agreed endpoint contract the next feasibility control can
-use an existing socket **explicitly selected by the operator** with trusted
-synthetic code, narrow labelled resources and no release credentials. Never
-infer permission from the Dagger CLI's ambient `DOCKER_HOST`. The two nested
-startup refusals above are historical; no engine provisioning or reset is
-necessary to qualify forwarding. A pre-existing store must not be reported
-as evidence of a clean preload or destruction.
+These historical controls establish the baseline, not an end-to-end SDK pass.
+Use the real endpoint results below to assess the proposed transport. Do not
+infer permission from the Dagger CLI's ambient `DOCKER_HOST`.
+
+### Real endpoint results and exit criterion
+
+On 2026-12-12 UTC the [transport harness](../test/scripts/run-managed-test-socket-boundary.mjs)
+and [Python probe](../test/scripts/lib/managed-test-oci-probe.py) exercised an
+explicitly supplied Unix socket from **one selected non-root Rush test** in a
+synthetic checkout. Dagger CLI/engine `v0.21.12/v0.21.12`, Rush `5.160.0`,
+pytest `7.2.1`, Python Docker SDK `5.0.3`, rootless Podman `6.3.0-dev`,
+`linux/amd64`. Reproduce from probe commit `d4aa113`, with Node 24 and the
+generated SDK. Run only trusted fixture code; set the variable to a socket
+you explicitly authorize. The devcontainer's existing socket sufficed.
+
+```sh
+: "${TEST_ENGINE_SOCKET:?set to the authorized absolute Unix socket path}"
+timeout 500 dagger --silent run node test/scripts/run-managed-test-socket-boundary.mjs \
+  --test-engine-socket "$TEST_ENGINE_SOCKET"
+```
+
+| Matrix | Observation |
+|---|---|
+| D1 | As `1001:1002`, pytest reached the API. Already-cached `alpine:3.16.3` returned repository digests; the approved index (`b953…`) / amd64 manifest (`3d426…`) references resolved locally to the tagged image ID. Full pins are in the probe. No pull, build, push or registry credentials. |
+| D2 — **not qualified** | Create/start, label lookup, inspect, read known stdout/stderr with a bounded `json-file` configuration requested, `none` driver, stop/kill and removal worked. Detached SDK exec returned actual exit codes. On a fresh helper, standard `helper.exec_run(["sh", "-c", "echo safe-test"])` did **not** return before the 18-second deadline. Directly on the same operator socket, the standard call returned `(0, b"safe-test\n")` with SDKs 5.0.3 and 7.1.0. That comparison narrows the failure; it does not identify a specific upstream bug. |
+| D3–D4 | Helper had no network; workload used an internal bridge with private IP and no published port. No HTTP request. Archive API round-tripped binary bytes via a shared named local-driver tmpfs. The containers had separate local `/tmp` mounts. |
+| D5 | Verified effective UID/GID `65532:65532`, read-only root, zero effective capabilities, no-new-privileges, seccomp and init. Read effective cgroups (0.5 CPU, 64 MiB memory, zero swap, 32 PIDs). A small write to the 1 MiB workspace succeeded; an oversized write failed with ENOSPC. |
+| D6 | The test reached the explicit socket; Build, lint and the independent post-lint Verify sibling had neither the projected socket nor its environment variable. Helper/workload did not receive it. A forced post-ping refusal failed its Rush invocation. The fixture removed its labelled resources after success, deliberate failure and cooperative SIGTERM; cleanup also ran after the attached-exec refusal. No engine-wide prune, teardown or cache deletion. |
+
+Expected result **on the tested setup**: `component receipt: true`, then an
+overall nonzero exit with `RD_PHASE3_OCI_REFUSED:client-high-level-exec-deadline`.
+The receipt never overrides that failure. No private customer suites, live
+release or full managed entrypoint were run. Cleanup after SIGKILL/host loss
+is not proven. For interrupted probes, inspect only objects matching the
+exact run label; do not prune the shared engine.
+
+**Minimal transport regression, without any Docker API:** run
+`timeout 100 dagger --silent run node test/scripts/run-managed-test-socket-eof.mjs`.
+The [synthetic Unix server](../test/scripts/run-managed-test-socket-eof.mjs)
+sends a fixed marker and ends its write side. The same client gets
+`bytes-and-eof` directly and `bytes-without-eof` after 3 seconds via
+`withUnixSocket`; the harness exits 1. This reproduces a stream-completion
+difference independently of Podman, images, Rush or the client's code.
+
+**Remaining Phase 3 work:** qualify a transport fix against the minimal
+regression (require bytes **and** EOF on both paths), then the unchanged
+high-level SDK call with its exact output/exit. No client-side workaround,
+silent timeout-as-EOF, or test-only substitute for attached exec. Rerun the
+entire harness: it must exit zero with the full SDK receipt, the refusal
+controls still active and no run-labelled resources left. If that requires
+a different input contract or Dagger version, bring the evidence for review
+before changing either. Do not start Phase 4 on a partial receipt.
 
 - [x] Prove service DNS and usable connections from the selected Rush image
   as `1001:1002`. Show PG 17 initialization creates four independent
@@ -609,7 +655,7 @@ as evidence of a clean preload or destruction.
   must not pass. Check Redis UID/config ownership, failed initialization,
   timeout, cancellation and two concurrent runs.
   Keep the database-specific provisioning in fixtures/repository setup.
-- [ ] Before wiring product code, qualify an explicitly supplied socket in
+- [x] Before wiring product code, qualify an explicitly supplied socket in
   the selected Rush test under the configured non-root UID/GID. Record the
   observed engine version, platform, pinned image and whether it was already
   cached or staged for this run. With the actual Python SDK, prove D1 (tag **and** local repository
