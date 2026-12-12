@@ -1,0 +1,66 @@
+name: Beta.32 non-root consumer locks
+
+on:
+  push:
+    branches: [spike/dagger-v1-beta32-qualification]
+    paths-ignore: ['tasks/**']
+
+permissions:
+  contents: read
+
+jobs:
+  locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DAGGER_LEAVE_OLD_ENGINE: 'true'
+      DAGGER_NO_NAG: '1'
+      RD_ENGINE_NAME: rd-beta32-locks-${{ github.run_id }}-${{ github.run_attempt }}
+      RD_ENGINE_IMAGE: registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Verify host identity and install checksum-pinned CLI
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(id -u)" -gt 0
+          printf 'Candidate %s; CLI host UID:GID %s:%s\n' "$GITHUB_SHA" "$(id -u)" "$(id -g)"
+          docker version --format '{{.Server.Version}}'
+          bin="$(mktemp -d "$RUNNER_TEMP/rd-lock-cli.XXXXXXXX")"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.dagger.io/dagger/releases/1.0.0-beta.32/dagger_v1.0.0-beta.32_linux_amd64.tar.gz -o "$bin/cli.tgz"
+          printf '%s  %s\n' ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021 "$bin/cli.tgz" | sha256sum --check
+          tar -xzf "$bin/cli.tgz" -C "$bin" dagger
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+
+      - name: Start the job-owned engine and verify the handshake
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          export DAGGER_ENGINE="image+docker://${RD_ENGINE_IMAGE}?container=${RD_ENGINE_NAME}&volume=${RD_ENGINE_NAME}-state&cleanup=false"
+          test "$(dagger --silent -c version)" = 'v1.0.0-beta.32+1a5c6d85'
+          test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/dagger"}}{{.Name}}{{end}}{{end}}' "$RD_ENGINE_NAME")" = "${RD_ENGINE_NAME}-state"
+          printf 'DAGGER_ENGINE=container+docker://%s\n' "$RD_ENGINE_NAME" >> "$GITHUB_ENV"
+
+      - name: Run real locks matrix (never diagnostic mode)
+        run: node test/scripts/run-rush-consumer-engine.mjs locks
+
+      - name: Remove this job's engine and volume
+        if: always()
+        run: |
+          set -euo pipefail
+          if docker container inspect "$RD_ENGINE_NAME" >/dev/null 2>&1; then
+            docker rm -f "$RD_ENGINE_NAME"
+          fi
+          if docker volume inspect "${RD_ENGINE_NAME}-state" >/dev/null 2>&1; then
+            docker volume rm "${RD_ENGINE_NAME}-state"
+          fi
+          test -z "$(docker ps -aq --filter "name=^/${RD_ENGINE_NAME}$")"
+          test -z "$(docker volume ls -q --filter "name=^${RD_ENGINE_NAME}-state$")"
