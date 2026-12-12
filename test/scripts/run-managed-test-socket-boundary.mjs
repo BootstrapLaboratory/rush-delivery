@@ -39,6 +39,7 @@ assert.ok(
 const nonce = randomUUID();
 const f = fixture();
 let before;
+let checkpoint = "fixture";
 const sourceSocket = real ? args[1] : path.join(f.scratch, "ping.sock");
 const calls = [];
 const server = http.createServer((req, res) => {
@@ -116,12 +117,16 @@ def test_real_oci_sdk():
   f.commit();
   before = fingerprint(f.repo);
   await connection(async () => {
-    assert.equal(await dag.version(), "v0.21.12");
+    assert.equal(
+      await dag.version(),
+      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v0.21.12",
+    );
     let builds = 0;
     // Narrow prototype for the selected, authorized OCI profile only.
     async function selected(socket) {
       if (!socket) throw new Error(prerequisite);
       builds++;
+      checkpoint = "rush-toolchain";
       let prepared = await prepareRushContainer(dag.host().directory(f.repo));
       if (real)
         prepared = prepared
@@ -141,6 +146,7 @@ def test_real_oci_sdk():
       const [build, lint, test, verify] = buildRushLifecycleSteps([managed]);
       const run = (c, s) =>
         c.withExec([s.command, ...s.args], { expand: false });
+      checkpoint = "build-and-lint";
       const pre = await run(run(base, build), lint).sync();
       const check = async (c, stage) =>
         assert.equal(
@@ -176,6 +182,7 @@ def test_real_oci_sdk():
             .sync();
         // Independent, expected refusal after a real ping. Never continue the
         // refused branch into Verify. Prove the unbound sibling separately.
+        checkpoint = "expected-test-refusal";
         const refused = await execute(
           bound.withEnvVariable("RD_FORCE_REFUSAL", "1"),
         );
@@ -184,7 +191,9 @@ def test_real_oci_sdk():
           await refused.file("apps/" + managed + "/.socket-refused").contents(),
           "after-ping",
         );
+        checkpoint = "verify-sibling";
         await check(run(pre, verify), "verify");
+        checkpoint = "sdk-test";
         const result = await execute(bound);
         if ((await result.exitCode()) !== 0) {
           let reason = "NO_DIAGNOSTIC";
@@ -242,8 +251,15 @@ def test_real_oci_sdk():
       ? "Pinned engine: real Python SDK receipt from selected Rush test; forced post-ping failure refused; build/lint/verify unbound; source unchanged."
       : "Pinned engine: missing input refused before Build; 1001:1002 selected Rush test reached explicit ping socket once; build/lint/verify had no socket. Source unchanged.",
   );
-} catch {
-  console.error("Stage-scoped socket control failed.");
+} catch (error) {
+  const field = String(error?.message).match(
+    /Cannot query field "([_A-Za-z][_0-9A-Za-z]{0,80})" on type "([_A-Za-z][_0-9A-Za-z]{0,80})"/i,
+  );
+  console.error(
+    "Stage-scoped socket control failed:",
+    checkpoint,
+    ...(field ? ["unknown API field", field[2] + "." + field[1]] : []),
+  );
   if (real)
     console.error(
       "Fixture resource label: rush-delivery.phase3.transport=" + nonce,

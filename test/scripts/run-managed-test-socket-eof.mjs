@@ -46,7 +46,10 @@ try {
   await once(server, "listening");
   assert.equal(await observe(net, path), "bytes-and-eof");
   await connection(async () => {
-    assert.equal(await dag.version(), "v0.21.12");
+    assert.equal(
+      await dag.version(),
+      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v0.21.12",
+    );
     const target = "/tmp/marker.sock";
     const script = `(${observe.toString()})(require('node:net'), process.argv[1]).then(console.log)`;
     const result = await dag

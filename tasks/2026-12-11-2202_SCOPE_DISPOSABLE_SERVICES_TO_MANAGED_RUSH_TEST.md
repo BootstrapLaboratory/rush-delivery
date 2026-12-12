@@ -1,8 +1,9 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 3: 4/5 gates complete. Hold Phase 4: standard Python Docker SDK attached
-exec times out on the projected socket; the direct control passes.** See the
+Phase 3: 4/5 on the supported pin. The full OCI matrix passed on an
+experimental v1 beta with matching SDK; it still fails on v0.21.12.
+Hold Phase 4 pending the supported toolchain decision.** See the
 [real endpoint results and exit criterion](#real-endpoint-results-and-exit-criterion).
 The project/operator owns the supplied engine's isolation policy; no dedicated
 engine is required by Rush Delivery. No product implementation or release.
@@ -660,18 +661,43 @@ As of this check, the [latest stable Dagger release](https://github.com/dagger/d
 is still v0.21.12; the fix is absent from that tag. The two tested fixed
 files also match [v1.0.0-beta.32](https://github.com/dagger/dagger/tree/v1.0.0-beta.32/internal/buildkit/session/sshforward)
 byte-for-byte. That source tag is not a qualified upgrade or a reason to
-silently switch the project to a beta. Prefer a stable upstream backport;
-if earlier integration evidence is needed, seek approval to test a separately
-identified, matching CLI/engine candidate without replacing the supported pair.
+silently switch the project to a beta.
 
-**Remaining Phase 3 work:** qualify a complete candidate pair against the minimal
-regression (require bytes **and** EOF on both paths), then the unchanged
-high-level SDK call with its exact output/exit. No client-side workaround,
-silent timeout-as-EOF, or test-only substitute for attached exec. Rerun the
-entire harness: it must exit zero with the full SDK receipt, the refusal
-controls still active and no run-labelled resources left. If that requires
-a different input contract or Dagger version, bring the evidence for review
-before changing either. Do not start Phase 4 on a partial receipt.
+**Full candidate experiment (2026-12-12 UTC, linux/amd64).** Downloaded the
+[beta.32 CLI archive](https://dl.dagger.io/dagger/releases/1.0.0-beta.32/dagger_v1.0.0-beta.32_linux_amd64.tar.gz)
+and verified SHA256 `ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021`
+against the publisher's checksums. CLI commit `1a5c6d85`; server handshake
+`v1.0.0-beta.32+1a5c6d85`; amd64 engine manifest
+`registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0`.
+Used a new named Dagger engine and empty named state volume, distinct from
+the operator's Podman test socket. No change to the installed CLI or engine.
+
+| Candidate test | Result |
+|---|---|
+| EOF probe, project SDK | Direct and projected socket both returned bytes **and** EOF; exit 0. |
+| Full harness, project SDK | Failed in Rush toolchain preparation: the generated client uses `Query.loadContainerFromID`, absent in beta. Never reached pytest. Changing only CLI and engine is **not** a working upgrade. |
+| Full harness, matching beta SDK in a temporary fixture copy | Exit 0. Received the full Python SDK receipt including ordinary attached exec with exact stdout and exit code. The missing-input and forced post-ping refusal controls passed; Build/lint/Verify remained unbound. The fixture removed its labelled resources. No changes to the Python workload or the repository's generated SDK. |
+
+To repeat, use a scratch directory with the absolute beta CLI and run from
+there (the beta CLI can write a workspace `dagger.lock`). For provisioning,
+use `DAGGER_ENGINE=image+docker://IMAGE?container=UNIQUE&volume=UNIQUE-state&cleanup=false`
+with the digest above and unused names. After provisioning, set
+`DAGGER_ENGINE=container+docker://UNIQUE` and
+`RD_PHASE3_EXPECT_ENGINE=v1.0.0-beta.32+1a5c6d85`. Invoke the two harness
+commands above using absolute paths and that CLI. For the third row, copy
+the fixture's project inputs to scratch, compile the TypeScript SDK from
+`sdk/typescript` at commit `1a5c6d85e7e7eb6382409757a74da0d6b9db3cd3`
+with its frozen Yarn lockfile (`tsc -p tsconfig.json --noCheck` is sufficient
+for this runtime experiment), and have the copy's `sdk/core.js` re-export
+its compiled `dist/src/index.js`. Keep the harness and Python probe unchanged.
+Afterward remove only the candidate engine and its verified state volume.
+
+**Remaining decision:** prefer a stable 0.21.x backport compatible with
+the project's SDK. Alternatively, separately approve and qualify a v1 SDK
+and engine migration. Repeat EOF and the entire OCI harness with the intended
+supported CLI, engine and project SDK before closing the unchecked gate.
+The experimental pass establishes feasibility, not compatibility of the
+released module or acceptance of the client's private suites.
 
 - [x] Prove service DNS and usable connections from the selected Rush image
   as `1001:1002`. Show PG 17 initialization creates four independent
