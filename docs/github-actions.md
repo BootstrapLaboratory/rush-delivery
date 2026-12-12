@@ -4,6 +4,11 @@ Rush Delivery can be used as a GitHub Action or as a raw Dagger module. The
 GitHub Action is a thin adapter over the module's Dagger functions, so release
 and validation behavior stay identical between action and raw CLI usage.
 
+For beta.32 the ordinary Action reads the consumer lock even without checkout;
+it does not certify that pins stayed unchanged. For lock placement, first use,
+private Git sources and the optional two-job gate, see the
+[Action lock contract](../verify-lock/README.md).
+
 ## Pull Request Validation
 
 Use `entrypoint: validate` for PR CI. The action defaults to Git source mode,

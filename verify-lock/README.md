@@ -4,6 +4,24 @@ Use the verifier when a protected delivery must stop **before it receives releas
 
 ## Local initialization and repair
 
+The **ordinary** Action seeds a private workspace before the selection probe
+and reuses it for delivery. In default Git mode it reads the regular root
+`dagger.lock` blob at the full selected SHA; in `local_copy` mode it reads
+the actual imported directory, even if `workdir` points elsewhere. A proven
+missing file permits first use with an empty private workspace. Bad bytes,
+symlinks or an unreadable commit stop the Action. Changes stay private and
+are discarded at cleanup. `consumer-lock-sha256` identifies the initial bytes;
+it is empty for first use and is **not** a receipt or a check for drift.
+
+The default same-repository Git fetch uses the job's token (grant only
+`contents: read` when possible), or pass `lock-source-read-token`. For a public
+external HTTPS/HTTP/Git source no token is sent. For SSH, private mirrors, or
+network access available only inside the engine, check out the intended
+consumer separately and supply its path via `lock-source-checkout`; the Action
+reads the blob by SHA, not HEAD or the working file. Delivery still uses Git
+source mode. This override cannot authorize protected delivery. The Action
+owns `-W`; do not override the workspace in raw arguments.
+
 Use Linux, Node 24, Git, the checksum-pinned beta.32 CLI on PATH, and a job-owned candidate engine. Follow the [candidate runner setup and cleanup](../.github/workflows/beta32-locks.yml); set `DAGGER_LEAVE_OLD_ENGINE=true` before **any** beta CLI invocation. Once provisioned, select the engine with `DAGGER_ENGINE=container+docker://rd-beta32-<job-id>`. Keep the module checkout outside the consumer. Set these shell variables from the consumer root:
 
 ```bash
@@ -25,6 +43,16 @@ The source is **committed HEAD** even for local initialization. Commit source/co
 For an explicitly packaged customer image add `--kind package-only --target matrix-worker` **instead of** the managed target, on both commands. For deliberate refresh, on a trusted local checkout run `dagger -W "$PWD" lock update --no-generate`, inspect the diff, rerun `init-lock` for each required selection, review and commit. Refresh only updates recorded lookups. A fully digest-pinned preparation that makes no new lookup can legitimately start with a version-header-only lock.
 
 ## Protected GitHub workflow
+
+Use the named job engine over a local Unix Docker transport. Unset
+`DAGGER_SESSION_PORT`, `DAGGER_SESSION_TOKEN`,
+`_EXPERIMENTAL_DAGGER_RUNNER_HOST` and `DOCKER_CONTEXT` (an empty variable is
+still set). If the socket is nonstandard, set `DOCKER_HOST` explicitly. The
+gate refuses ambiguous inherited settings before preparing release inputs.
+Verification imports Git tag refs for project commands such as
+`git describe --tags`. The handoff rechecks their snapshot along with the
+lock: if tags are added, moved or deleted between jobs, rerun verification.
+This is a handoff check, not a lock on future changes at the remote.
 
 Use separate, ephemeral jobs, each with a fresh engine and its own installed CLI as above. The verifier needs neither a consumer checkout nor a writable token. The optional Git token is only for the host's read of the current private GitHub repository. The CLI imports a fresh repository of Git objects at the requested commit, not your original Git config, worktree, sockets, environment or Docker credentials. No release environment, runtime file or raw argument is accepted.
 
