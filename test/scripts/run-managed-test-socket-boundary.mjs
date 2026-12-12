@@ -1,5 +1,5 @@
 // Phase 3 transport control, not a Docker engine or a released CLI option.
-// The only socket this file imports is the one it creates in fixture scratch.
+// Default: recording socket. Real API tests require an explicit operator argument.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -28,10 +28,18 @@ const { buildRushLifecycleSteps } =
 
 const projected = "/tmp/rd-test-api.sock";
 const prerequisite =
-  "The selected test profile requires a dedicated per-run OCI engine. No engine was supplied. The shared host engine is not used.";
+  "The selected test profile requires an explicitly supplied OCI endpoint. No test engine socket was supplied.";
+const args = process.argv.slice(2);
+const real = args.length === 2 && args[0] === "--test-engine-socket";
+assert.ok(
+  !args.length ||
+    (real && path.isAbsolute(args[1]) && fs.statSync(args[1]).isSocket()),
+  "expected no arguments or --test-engine-socket /absolute/path",
+);
 const nonce = randomUUID();
 const f = fixture();
-const sourceSocket = path.join(f.scratch, "ping.sock"); // Outside imported checkout.
+let before;
+const sourceSocket = real ? args[1] : path.join(f.scratch, "ping.sock");
 const calls = [];
 const server = http.createServer((req, res) => {
   calls.push(req.method + " " + req.url);
@@ -54,7 +62,10 @@ const ping=()=>new Promise((resolve,reject)=>{
 });
 if (stage==='test'){
  assert.equal(process.env.DOCKER_HOST,'unix://'+sock);
- assert.equal(await ping(),process.env.RD_SOCKET_NONCE);
+ assert.equal((await ping()).trim(), ${real} ? 'OK' : process.env.RD_SOCKET_NONCE);
+ if (process.env.RD_FORCE_REFUSAL==='1'){
+   fs.writeFileSync('.socket-refused','after-ping'); process.exit(23);
+ }
 }else{
  assert.equal(process.env.DOCKER_HOST,undefined);
  await assert.rejects(ping(),{code:'ENOENT'});
@@ -62,17 +73,48 @@ if (stage==='test'){
 fs.writeFileSync('.socket-'+stage,stage);
 `;
 try {
-  server.listen(sourceSocket);
-  await once(server, "listening");
-  fs.chmodSync(sourceSocket, 0o600);
+  if (!real) {
+    server.listen(sourceSocket);
+    await once(server, "listening");
+    fs.chmodSync(sourceSocket, 0o600);
+  }
   const file = "apps/" + managed + "/package.json";
   const pkg = JSON.parse(fs.readFileSync(path.join(f.repo, file)));
   for (const key of ["build", "lint", "test", "verify"])
     pkg.scripts[key] += " && node ../../ci/socket-control.mjs " + key;
+  if (real) {
+    f.write(
+      "ci/test_explicit_sdk.py",
+      `import os
+import re
+import subprocess
+from pathlib import Path
+
+def test_real_oci_sdk():
+    assert (os.getuid(), os.getgid()) == (1001, 1002)
+    assert os.environ["DOCKER_HOST"] == "unix:///tmp/rd-test-api.sock"
+    try:
+        p = subprocess.run(["/usr/bin/python3", "-I", "/workspace/ci/managed-test-oci-probe.py"],
+                           capture_output=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        Path(".sdk-diagnostic").write_text("RD_PHASE3_OCI_REFUSED:overall-timeout")
+        raise AssertionError("SDK probe timed out") from None
+    if b"RD_PHASE3_OCI_COMPONENTS_OK" in p.stdout.splitlines():
+        Path(".sdk-components").write_text("COMPONENTS_OK")
+    if p.returncode or b"RD_PHASE3_OCI_SDK_OK" not in p.stdout.splitlines():
+        reasons = re.findall(rb"^RD_PHASE3_OCI_[A-Z_]+(?::[a-z0-9-]+)?$", p.stderr, re.M)
+        Path(".sdk-diagnostic").write_bytes(b" ".join(reasons) or b"NO_RECEIPT")
+        raise AssertionError("SDK probe failed")
+    Path(".sdk-receipt").write_text("SDK_OK")
+`,
+    );
+    pkg.scripts.test +=
+      " && /usr/bin/python3 -m pytest -q ../../ci/test_explicit_sdk.py";
+  }
   f.write(file, JSON.stringify(pkg));
   f.write("ci/socket-control.mjs", probe);
   f.commit();
-  const before = fingerprint(f.repo);
+  before = fingerprint(f.repo);
   await connection(async () => {
     assert.equal(await dag.version(), "v0.21.12");
     let builds = 0;
@@ -80,9 +122,22 @@ try {
     async function selected(socket) {
       if (!socket) throw new Error(prerequisite);
       builds++;
-      const base = installRush(
-        await prepareRushContainer(dag.host().directory(f.repo)),
-      ).withEnvVariable("RD_SOCKET_NONCE", nonce);
+      let prepared = await prepareRushContainer(dag.host().directory(f.repo));
+      if (real)
+        prepared = prepared
+          .withUser("0:0")
+          .withWorkdir("/")
+          .withExec([
+            "sh",
+            "-ec",
+            "apt-get update -qq && apt-get install -y --no-install-recommends python3-docker python3-pytest",
+          ])
+          .withUser("1001:1002")
+          .withWorkdir("/workspace");
+      const base = installRush(prepared).withEnvVariable(
+        "RD_SOCKET_NONCE",
+        nonce,
+      );
       const [build, lint, test, verify] = buildRushLifecycleSteps([managed]);
       const run = (c, s) =>
         c.withExec([s.command, ...s.args], { expand: false });
@@ -94,15 +149,86 @@ try {
         );
       await check(pre, "build");
       await check(pre, "lint");
-      const bound = pre
+      let bound = pre
         .withUnixSocket(projected, socket, { owner: "1001:1002" })
         .withEnvVariable("DOCKER_HOST", "unix://" + projected);
-      await check(run(bound, test), "test");
-      assert.deepEqual(calls, ["GET /_ping"]);
-      assert.ok(server.listening);
-      await check(run(pre, verify), "verify");
-      assert.ok(server.listening);
-      assert.deepEqual(calls, ["GET /_ping"]);
+      if (real) {
+        bound = bound.withNewFile(
+          "/workspace/ci/managed-test-oci-probe.py",
+          fs.readFileSync(
+            new URL("./lib/managed-test-oci-probe.py", import.meta.url),
+            "utf8",
+          ),
+        );
+        const execute = async (c) =>
+          c
+            .withExec(
+              [
+                "sh",
+                "-c",
+                'umask 077; exec "$@" >/tmp/rd-rush 2>&1',
+                "test",
+                test.command,
+                ...test.args,
+              ],
+              { expect: "ANY" },
+            )
+            .sync();
+        // Independent, expected refusal after a real ping. Never continue the
+        // refused branch into Verify. Prove the unbound sibling separately.
+        const refused = await execute(
+          bound.withEnvVariable("RD_FORCE_REFUSAL", "1"),
+        );
+        assert.ok((await refused.exitCode()) > 0);
+        assert.equal(
+          await refused.file("apps/" + managed + "/.socket-refused").contents(),
+          "after-ping",
+        );
+        await check(run(pre, verify), "verify");
+        const result = await execute(bound);
+        if ((await result.exitCode()) !== 0) {
+          let reason = "NO_DIAGNOSTIC";
+          try {
+            const d = await result
+              .file("apps/" + managed + "/.sdk-diagnostic")
+              .contents();
+            if (/^(?:NO_RECEIPT|RD_PHASE3_OCI_[A-Z_:a-z0-9 -]{1,140})$/.test(d))
+              reason = d;
+          } catch {
+            /* Raw Rush/SDK output stays in the test branch. */
+          }
+          let components = false;
+          try {
+            components =
+              (await result
+                .file("apps/" + managed + "/.sdk-components")
+                .contents()) === "COMPONENTS_OK";
+          } catch {
+            /* A partial suite is not a completed component suite. */
+          }
+          console.error(
+            "Synthetic real API control:",
+            reason,
+            "component receipt:",
+            components,
+          );
+          throw new Error("SDK test failed");
+        }
+        await check(result, "test");
+        assert.equal(
+          await result.file("apps/" + managed + "/.sdk-receipt").contents(),
+          "SDK_OK",
+        );
+      } else {
+        await check(run(bound, test), "test");
+        assert.deepEqual(calls, ["GET /_ping"]);
+        assert.ok(server.listening);
+      }
+      if (!real) {
+        await check(run(pre, verify), "verify");
+        assert.ok(server.listening);
+        assert.deepEqual(calls, ["GET /_ping"]);
+      }
     }
     // Deliberately do not unset the CLI's outer DOCKER_HOST to make this pass.
     await assert.rejects(selected(undefined), { message: prerequisite });
@@ -111,14 +237,26 @@ try {
     await selected(dag.host().unixSocket(sourceSocket));
     assert.equal(builds, 1);
   });
-  assert.equal(fingerprint(f.repo), before);
   console.log(
-    "Pinned engine: missing input refused before Build; 1001:1002 selected Rush test reached explicit ping socket once; build/lint/verify had no socket. Source unchanged.",
+    real
+      ? "Pinned engine: real Python SDK receipt from selected Rush test; forced post-ping failure refused; build/lint/verify unbound; source unchanged."
+      : "Pinned engine: missing input refused before Build; 1001:1002 selected Rush test reached explicit ping socket once; build/lint/verify had no socket. Source unchanged.",
   );
 } catch {
-  console.error("Stage-scoped ping socket control failed.");
+  console.error("Stage-scoped socket control failed.");
+  if (real)
+    console.error(
+      "Fixture resource label: rush-delivery.phase3.transport=" + nonce,
+    );
   process.exitCode = 1;
 } finally {
   if (server.listening) await new Promise((resolve) => server.close(resolve));
-  f.cleanup();
+  try {
+    if (before !== undefined && fingerprint(f.repo) !== before) {
+      console.error("Synthetic source checkout changed during the probe.");
+      process.exitCode = 1;
+    }
+  } finally {
+    f.cleanup();
+  }
 }
