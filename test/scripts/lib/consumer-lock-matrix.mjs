@@ -63,6 +63,10 @@ export async function runLockMatrix({ moduleRef, settings, assertOutput }) {
       "--git-sha=" + sha,
       "--application-image-provider=off",
       "--dry-run=true",
+      // Check the real handoff and every project probe. Do not copy the pnpm
+      // store, tool caches or Git history ten times just to inspect them.
+      "filter",
+      "--exclude=common/temp,**/node_modules,.git",
       "export",
       "--path=" + out,
     ];
@@ -84,6 +88,7 @@ export async function runLockMatrix({ moduleRef, settings, assertOutput }) {
       target,
     ]);
     assertOutput(f, out, target, !managed);
+    console.log("Verified planned handoff:", target, sha);
   }
   const clone = (src, dest) => {
     const dir = path.join(f.scratch, dest);
