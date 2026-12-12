@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
+import { checkout } from "../verify-lock/lock.mjs";
 import {
   committedLock,
   generatedLock,
@@ -92,9 +93,13 @@ for (const state of [
     if (state === "unrelated-dirty")
       fs.writeFileSync(path.join(repo, "fixture"), sentinel);
     if (state === "unchanged" || state === "unrelated-dirty") {
+      assert.deepEqual(checkout(repo, sha, false), good);
       assert.ok(committedLock(repo, sha).equals(good));
       verifyAfter(repo, good);
-    } else refused(() => committedLock(repo, sha), "preparation");
+    } else {
+      refused(() => committedLock(repo, sha), "preparation");
+      assert.throws(() => checkout(repo, sha, false));
+    }
   });
 }
 

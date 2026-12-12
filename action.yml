@@ -3,6 +3,18 @@ author: Bootstrap Laboratory
 description: Run Rush Delivery Dagger entrypoints from GitHub Actions.
 
 inputs:
+  require-verified-lock:
+    description: Require the successful verify-lock job's receipt before the protected managed workflow.
+    required: false
+    default: "false"
+  verified-lock:
+    description: Receipt from needs.verify-lock.outputs.receipt (protected workflow only).
+    required: false
+    default: ""
+  lock-source-read-token:
+    description: Optional contents-read token for retrieving this repository's committed lock.
+    required: false
+    default: ""
   module:
     description: Dagger module reference. Defaults to this action checkout.
     required: false
@@ -223,6 +235,32 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: lock
+      name: Bind protected delivery to the verified preparation
+      if: ${{ inputs.require-verified-lock != 'false' || inputs.verified-lock != '' }}
+      shell: bash
+      env:
+        RD_RECEIPT: ${{ inputs.verified-lock }}
+        RD_MODULE: ${{ inputs.module }}
+        RD_REPOSITORY: ${{ inputs.source-repository-url }}
+        RD_SHA: ${{ inputs.git-sha || github.sha }}
+        RD_TARGETS: ${{ inputs.force-targets-json }}
+        RD_EVENT: ${{ inputs.event-name || github.event_name }}
+        RD_ENTRY: ${{ inputs.entrypoint }}
+        RD_MODE: ${{ inputs.source-mode }}
+        RD_REPO: ${{ inputs.repo }}
+        RD_RELEASE: ${{ inputs.release-targets-json }}
+        RD_EXTRA: ${{ inputs.extra-args }}
+        RD_FLAGS: ${{ inputs.dagger-flags }}
+        RD_RUNTIME: ${{ inputs.dagger-version }}
+        RD_ENVIRONMENT: ${{ inputs.environment }}
+        RD_ARTIFACT: ${{ inputs.artifact-prefix }}
+        RD_PREFIX: ${{ inputs.deploy-tag-prefix }}
+        RD_TOOLCHAIN: ${{ inputs.toolchain-image-provider }}
+        RD_CACHE: ${{ inputs.rush-cache-provider }}
+        RD_LOCK_SOURCE_TOKEN: ${{ inputs.lock-source-read-token }}
+      run: node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" action-seed
+
     - id: prepare
       name: Prepare Rush Delivery inputs
       shell: bash
@@ -284,7 +322,7 @@ runs:
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.prepare.outputs.probe-args }}
         workdir: ${{ inputs.workdir }}
-        dagger-flags: ${{ inputs.dagger-flags }}
+        dagger-flags: ${{ steps.lock.outputs.workspace && format('-W {0} --progress plain', steps.lock.outputs.workspace) || inputs.dagger-flags }}
         cloud-token: ${{ inputs.dagger-cloud-token }}
 
     - id: evidence
@@ -313,10 +351,17 @@ runs:
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}
         workdir: ${{ inputs.workdir }}
-        dagger-flags: ${{ inputs.dagger-flags }}
+        dagger-flags: ${{ steps.lock.outputs.workspace && format('-W {0} --progress plain', steps.lock.outputs.workspace) || inputs.dagger-flags }}
         cloud-token: ${{ inputs.dagger-cloud-token }}
         enable-github-summary: ${{ inputs.enable-github-summary }}
         summary-path: ${{ inputs.summary-path }}
+
+    - name: Remove protected delivery workspace
+      if: ${{ always() && steps.lock.outputs.workspace != '' }}
+      shell: bash
+      env:
+        RD_LOCK_WORKSPACE: ${{ steps.lock.outputs.workspace }}
+      run: node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" clean-workspace
 
     - name: Close private scan evidence listener
       if: ${{ always() && steps.evidence.outputs.scan-evidence-dir != '' }}

@@ -1,5 +1,7 @@
 # Launcher checksums
 
+For the beta candidate, see [verifying a consumer lock before delivery](../verify-lock/README.md) for the CLI, launcher workspace and two-job GitHub contract.
+
 The [source launcher](rush-delivery-local) doubles as the standalone asset.
 The [checksum manifest](launcher-checksums.json) distinguishes the bytes in
 this checkout (`bundled`) from an already published download. Both can be
