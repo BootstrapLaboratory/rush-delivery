@@ -3,7 +3,7 @@
 import * as assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 
-import { connect } from "../../sdk/core.js";
+import { connect } from "../../clients/dagger/core.js";
 import {
   buildCosignPreflightScript,
   buildCosignPublicationCommandPlan,

@@ -82,7 +82,7 @@ export async function packageSelectedTargets(
   logSection("Package deploy artifacts");
 
   if (packagePlans.length === 0) {
-    console.log("[package] no deploy targets selected");
+    console.error("[package] no deploy targets selected");
     return writePackageRuntimeMetadata(
       await canonicalizeFrameworkRuntime(
         options.frameworkMetadataRepo ?? repo,

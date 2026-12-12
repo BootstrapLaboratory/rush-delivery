@@ -39,7 +39,7 @@ export async function executeDeploymentPlan(
     const waveTargets = wave.map((entry) => entry.target).join(", ");
 
     logSubsection(`Deploy wave ${waveNumber}: ${waveTargets || "(empty)"}`);
-    console.log(
+    console.error(
       `[deploy-release] wave ${waveNumber}: ${waveTargets || "(empty)"}`,
     );
 

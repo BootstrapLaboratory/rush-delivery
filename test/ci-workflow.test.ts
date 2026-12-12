@@ -86,9 +86,10 @@ test("PRs run the bounded local Rush consumer check on the pinned Dagger pair", 
   const workflow = parseYaml(await readFile(workflowPath, "utf8")) as {
     jobs: Record<string, Job>;
   };
-  const engineVersion = JSON.parse(
-    await readFile(path.join(testDirectory, "../dagger.json"), "utf8"),
-  ).engineVersion;
+  const pin = (await readFile(path.join(testDirectory, "../.devcontainer/Dockerfile"), "utf8"))
+    .match(/^ARG DAGGER_VERSION=(\S+)$/mu);
+  assert.ok(pin);
+  const engineVersion = "v" + pin[1];
   const job = workflow.jobs["rush-consumer"];
   assert.equal(job["runs-on"], "ubuntu-latest");
   assert.equal(job["timeout-minutes"], 12);

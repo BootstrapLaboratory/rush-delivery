@@ -32,7 +32,7 @@ if (mode === "release") {
   moduleRef = `github.com/BootstrapLaboratory/rush-delivery@${ref}`;
 }
 const exec = promisify(execFile);
-const engine = "v0.21.12";
+const engine = "v1.0.0-beta.32";
 const env = { ...process.env, DAGGER_NO_NAG: "1", NO_COLOR: "1" };
 const settings = {
   env,
@@ -43,7 +43,7 @@ const settings = {
 try {
   const { stdout: version } = await exec("dagger", ["version"], settings);
   assert.ok(
-    version.startsWith("dagger " + engine + " "),
+    version.split("\n").some((line) => line.trim().split(/\s+/).join(" ") === "version: " + engine),
     "Unexpected Dagger CLI version",
   );
   const ping = await exec(
@@ -58,7 +58,7 @@ try {
       .some(
         (l) =>
           l.includes("client-version=" + engine) &&
-          l.includes("server-version=" + engine),
+          l.trimEnd().endsWith("server-version=" + engine + "+1a5c6d85"),
       ),
     "Pinned CLI/engine handshake missing",
   );

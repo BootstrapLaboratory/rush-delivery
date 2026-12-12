@@ -15,13 +15,13 @@ registerHooks({
   resolve(name, ctx, next) {
     return name === "@dagger.io/dagger"
       ? {
-          url: new URL("../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(name, ctx);
   },
 });
-const { connection, dag } = await import("../../sdk/core.js");
+const { connection, dag } = await import("../../clients/dagger/core.js");
 const { prepareRushContainer, installRush } =
   await import("../../src/rush/container.ts");
 const { buildRushLifecycleSteps } =

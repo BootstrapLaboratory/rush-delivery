@@ -198,7 +198,7 @@ async function validateWorkflowInputs(input: WorkflowInput) {
   const requestedReleaseTargets = parseReleaseTargets(releaseTargetsJson);
   const sourcePlan = buildWorkflowSourcePlan(input);
   logSection("Source acquisition");
-  console.log(`[source] mode=${sourcePlan.mode}`);
+  console.error(`[source] mode=${sourcePlan.mode}`);
   const { sourceRepo, deployMetadataExists } = await acquireWorkflowSource(
     input.repo,
     sourcePlan,
@@ -230,7 +230,7 @@ async function validateWorkflowInputs(input: WorkflowInput) {
     );
   }
 
-  console.log(formatMetadataContractValidationResult(metadataResult));
+  console.error(formatMetadataContractValidationResult(metadataResult));
   return {
     sourcePlan,
     sourceRepo,
@@ -314,7 +314,7 @@ export async function workflow(input: WorkflowInput): Promise<string> {
     },
   );
 
-  console.log(
+  console.error(
     `[workflow] mode=${ciPlan.mode} deploy_targets=${JSON.stringify(ciPlan.deploy_targets)} release_targets=${JSON.stringify(ciPlan.release_targets)} validate_targets=${JSON.stringify(ciPlan.validate_targets)}`,
   );
 

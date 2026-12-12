@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 import { registerHooks } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
-import { dag, connection } from "../../../sdk/core.js";
+import { dag, connection } from "../../../clients/dagger/core.js";
 
 registerHooks({
   resolve(specifier, context, next) {
     return specifier === "@dagger.io/dagger"
       ? {
-          url: new URL("../../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(specifier, context);

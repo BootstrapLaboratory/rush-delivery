@@ -39,7 +39,7 @@ const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
 const currentRelease = "v0.12.0";
 const previousRelease = "v0.11.0";
-const daggerVersion = "v0.21.12";
+const daggerVersion = "v1.0.0-beta.32";
 
 type MarkdownFence = {
   body: string;
@@ -377,9 +377,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     inputs: Record<string, { default?: string; description?: string }>;
     runs: { steps: Array<{ uses?: string }> };
   };
-  const module = JSON.parse(await readRepoFile("dagger.json")) as {
-    engineVersion: string;
-  };
+  const moduleManifest = await readRepoFile("dagger-module.toml");
   const rootPackage = JSON.parse(await readRepoFile("package.json")) as Record<
     string,
     unknown
@@ -387,8 +385,9 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const devcontainer = await readRepoFile(".devcontainer/Dockerfile");
   assert.equal(rootPackage.version, undefined);
   assert.equal(action.inputs["dagger-version"].default, daggerVersion);
-  assert.equal(module.engineVersion, daggerVersion);
-  assert.match(devcontainer, /^ARG DAGGER_VERSION=0\.21\.12$/mu);
+  assert.match(moduleManifest, /^name = "rush-delivery"$/mu);
+  assert.match(moduleManifest, /^source = "\.\/entrypoint"$/mu);
+  assert.ok(devcontainer.split("\n").includes("ARG DAGGER_VERSION=" + daggerVersion.slice(1)));
   assert.ok(
     action.runs.steps.some(
       (step) =>
@@ -404,7 +403,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
     acceptanceWorkflowSource,
     /dagger\/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8\.4\.1/u,
   );
-  assert.match(acceptanceWorkflowSource, /version: v0\.21\.12/u);
+  assert.ok(acceptanceWorkflowSource.includes("version: " + daggerVersion));
 
   const docusaurusConfig = await readRepoFile(
     "website-docusaurus/docusaurus.config.ts",

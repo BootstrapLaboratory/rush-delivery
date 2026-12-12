@@ -81,7 +81,7 @@ export async function deployRelease(
       results: [],
     };
 
-    console.log("[deploy-release] no release targets selected");
+    console.error("[deploy-release] no release targets selected");
 
     return JSON.stringify(emptyResult, null, 2);
   }
@@ -112,10 +112,10 @@ export async function deployRelease(
     );
   }
 
-  console.log(
+  console.error(
     `[deploy-release] selected targets: ${deploymentPlan.selectedTargets.join(", ")} | environment=${environment} | dryRun=${dryRun}`,
   );
-  console.log(JSON.stringify(deploymentPlan, null, 2));
+  console.error(JSON.stringify(deploymentPlan, null, 2));
 
   const results = await executeDeploymentPlan(
     repo,

@@ -39,18 +39,18 @@ function runBuildStage(
   logSection("Rush build");
 
   if (ciPlan.deploy_targets.length === 0 && buildMode === "deploy-targets") {
-    console.log("[build] no deploy targets selected");
+    console.error("[build] no deploy targets selected");
     return container;
   }
 
   if (buildMode === "all-projects") {
-    console.log("[build] Rush targets: all projects");
+    console.error("[build] Rush targets: all projects");
   } else {
-    console.log(`[build] Rush targets: ${ciPlan.deploy_targets.join(", ")}`);
+    console.error(`[build] Rush targets: ${ciPlan.deploy_targets.join(", ")}`);
   }
 
   if (Object.keys(buildEnv).length > 0) {
-    console.log(
+    console.error(
       `[build] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
     );
   }
@@ -65,7 +65,7 @@ function runBuildStage(
       : buildRushBuildSteps(ciPlan);
 
   for (const { command, args } of rushSteps) {
-    console.log(`[build] Rush command: ${args[1]}`);
+    console.error(`[build] Rush command: ${args[1]}`);
     nextContainer = nextContainer.withExec([command, ...args], {
       expand: false,
     });
@@ -84,7 +84,7 @@ async function runPackageStage(
   logSection("Package deploy artifacts");
 
   if (ciPlan.deploy_targets.length === 0) {
-    console.log("[package] no deploy targets selected");
+    console.error("[package] no deploy targets selected");
     return writePackageRuntimeMetadata(
       await canonicalizeFrameworkRuntime(
         repo,
@@ -187,7 +187,7 @@ export async function runBuildPackageWorkflow(
         collectCoordinateProtectedEnvironmentNames(options),
     });
 
-  console.log(
+  console.error(
     `[detect] mode=${ciPlan.mode} deploy_targets=${JSON.stringify(ciPlan.deploy_targets)} release_targets=${JSON.stringify(ciPlan.release_targets)} validate_targets=${JSON.stringify(ciPlan.validate_targets)}`,
   );
 

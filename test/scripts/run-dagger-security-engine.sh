@@ -3,8 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
-SDK_DIR="${REPO_ROOT}/sdk"
-GENERATED_SDK=false
 PROGRESS_TEST_DIR=""
 
 cleanup() {
@@ -13,24 +11,11 @@ cleanup() {
 		${PROGRESS_TEST_DIR##*/} == rush-delivery-dagger-progress.* ]]; then
 		find "${PROGRESS_TEST_DIR}" -depth -delete
 	fi
-	if [[ ${GENERATED_SDK} == true &&
-		${SDK_DIR} == "${REPO_ROOT}/sdk" &&
-		-d ${SDK_DIR} ]]; then
-		find "${SDK_DIR}" -depth -delete
-	fi
 }
 
 trap cleanup EXIT
 
-if [[ ! -f ${SDK_DIR}/core.js ]]; then
-	if [[ -e ${SDK_DIR} ]]; then
-		printf 'Dagger security regressions found an incomplete pre-existing sdk directory\n' >&2
-		exit 1
-	fi
-
-	GENERATED_SDK=true
-	DAGGER_NO_NAG=1 dagger -m "${REPO_ROOT}" develop >/dev/null
-fi
+[[ -f ${REPO_ROOT}/clients/dagger/core.js ]] || { echo 'Missing tracked Dagger SDK' >&2; exit 1; }
 
 PROGRESS_TEST_DIR="$(
 	mktemp -d "${TMPDIR:-/tmp}/rush-delivery-dagger-progress.XXXXXX"

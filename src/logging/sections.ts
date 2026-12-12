@@ -13,9 +13,9 @@ export function formatLogSubsection(title: string): string {
 }
 
 export function logSection(title: string): void {
-  console.log(formatLogSection(title));
+  console.error(formatLogSection(title));
 }
 
 export function logSubsection(title: string): void {
-  console.log(formatLogSubsection(title));
+  console.error(formatLogSubsection(title));
 }

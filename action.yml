@@ -22,7 +22,7 @@ inputs:
   dagger-version:
     description: Dagger CLI version.
     required: false
-    default: v0.21.12
+    default: v1.0.0-beta.32
   dagger-flags:
     description: Additional Dagger CLI flags.
     required: false

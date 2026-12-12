@@ -266,7 +266,7 @@ installation, inclusion rules, and the `legacy` recovery path.
 
 From a Rush Delivery Git checkout, run `npm run test:oci-preparation` before
 dispatching [OCI acceptance](.github/workflows/oci-acceptance.yml). Use the
-Dagger CLI/engine pair pinned in [dagger.json](dagger.json), Node.js 24,
+Dagger CLI/engine pair pinned in the [devcontainer](.devcontainer/Dockerfile), Node.js 24,
 Bash, Git, tar and GNU timeout. This is separate from `npm test`: the first
 run needs network access for images, build dependencies and the Grype database.
 A warm engine can reuse these downloads; the command still runs a fresh Grype

@@ -66,13 +66,13 @@ async function runControl(repoPath) {
     resolve(specifier, context, next) {
       return specifier === "@dagger.io/dagger"
         ? {
-            url: new URL("../../sdk/core.js", import.meta.url).href,
+            url: new URL("../../clients/dagger/core.js", import.meta.url).href,
             shortCircuit: true,
           }
         : next(specifier, context);
     },
   });
-  const { connection, dag } = await import("../../sdk/core.js");
+  const { connection, dag } = await import("../../clients/dagger/core.js");
   const { prepareRushContainer, installRush } =
     await import("../../src/rush/container.ts");
   const { buildRushLifecycleSteps } =

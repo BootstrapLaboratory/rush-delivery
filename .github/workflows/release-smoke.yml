@@ -42,7 +42,7 @@ jobs:
           node-version: 24.15.0
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: v1.0.0-beta.32
       - name: Verify the remote package-only handoff and managed Deploy refusal
         run: bash test/scripts/run-package-only-release-smoke.sh
       - name: Verify unprivileged Rush execution against the exact remote module
@@ -59,7 +59,7 @@ jobs:
           path: release-source
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: v1.0.0-beta.32
       - id: fixture
         working-directory: release-source
         run: |
@@ -255,7 +255,7 @@ jobs:
         if: ${{ contains(matrix.surface, 'module') || contains(matrix.surface, 'launcher') }}
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: v1.0.0-beta.32
 
       - name: Exercise released remote module legacy path
         if: ${{ matrix.surface == 'remote-module-legacy' }}

@@ -53,11 +53,11 @@ export async function buildSelectedTargets(
   logSection("Rush build");
 
   if (targets.length === 0) {
-    console.log("[build] no deploy targets selected");
+    console.error("[build] no deploy targets selected");
     return repo;
   }
 
-  console.log(`[build] Rush targets: ${targets.join(", ")}`);
+  console.error(`[build] Rush targets: ${targets.join(", ")}`);
 
   const buildEnvironmentOptions = {
     dryRun,
@@ -79,7 +79,7 @@ export async function buildSelectedTargets(
         buildEnvironmentOptions,
       );
   if (Object.keys(buildEnv).length > 0) {
-    console.log(
+    console.error(
       `[build] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
     );
   }
@@ -92,7 +92,7 @@ export async function buildSelectedTargets(
   );
 
   for (const { command, args } of buildRushLifecycleSteps(targets)) {
-    console.log(`[build] Rush command: ${args[1]}`);
+    console.error(`[build] Rush command: ${args[1]}`);
     container = container.withExec([command, ...args], {
       expand: false,
     });

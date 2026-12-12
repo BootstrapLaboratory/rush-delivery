@@ -14,13 +14,13 @@ registerHooks({
   resolve(name, ctx, next) {
     return name === "@dagger.io/dagger"
       ? {
-          url: new URL("../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(name, ctx);
   },
 });
-const { connection, dag } = await import("../../sdk/core.js");
+const { connection, dag } = await import("../../clients/dagger/core.js");
 const { prepareRushContainer, installRush } =
   await import("../../src/rush/container.ts");
 const { buildRushLifecycleSteps } =
@@ -119,7 +119,7 @@ def test_real_oci_sdk():
   await connection(async () => {
     assert.equal(
       await dag.version(),
-      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v0.21.12",
+      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v1.0.0-beta.32+1a5c6d85",
     );
     let builds = 0;
     // Narrow prototype for the selected, authorized OCI profile only.

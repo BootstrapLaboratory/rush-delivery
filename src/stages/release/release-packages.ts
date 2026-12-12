@@ -276,7 +276,7 @@ function runRushLifecycle(container: Container): Container {
   let nextContainer = container.withEnvVariable("FAILURE_MODE", "release");
 
   for (const { command, args } of buildRushAllProjectsLifecycleSteps()) {
-    console.log(`[release-packages] Rush command: ${args[1]}`);
+    console.error(`[release-packages] Rush command: ${args[1]}`);
     nextContainer = nextContainer.withExec([command, ...args], {
       expand: false,
     });
@@ -318,7 +318,7 @@ function runNpmRelease(
 
       case "rush-publish": {
         const publishStep = step.commandStep;
-        console.log(
+        console.error(
           `[release-packages] Rush command: ${publishStep.args.slice(1).join(" ")}`,
         );
         nextContainer = nextContainer.withExec(
@@ -418,11 +418,11 @@ export async function releasePackages(
   });
 
   logSection("Source acquisition");
-  console.log(`[source] mode=${sourcePlan.mode}`);
+  console.error(`[source] mode=${sourcePlan.mode}`);
   const sourceRepo = await resolveSource(sourcePlan, { hostEnv, repo });
 
   logSection("Metadata contract");
-  console.log(
+  console.error(
     formatMetadataContractValidationResult(
       await validateMetadataContract(sourceRepo, {
         require_deploy_metadata: false,
@@ -436,7 +436,7 @@ export async function releasePackages(
 
   const definition = await loadOptionalNpmReleaseMetadata(sourceRepo);
   if (definition === undefined) {
-    console.log("[release-packages] no NPM release metadata configured");
+    console.error("[release-packages] no NPM release metadata configured");
     return JSON.stringify(
       {
         dry_run: dryRun,

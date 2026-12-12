@@ -85,7 +85,7 @@ test("action metadata defines a composite action over dagger-for-github", () => 
     metadata.inputs["source-import-ignore-file"].default,
     ".dagger/source-import.ignore",
   );
-  assert.equal(metadata.inputs["dagger-version"].default, "v0.21.12");
+  assert.equal(metadata.inputs["dagger-version"].default, "v1.0.0-beta.32");
   assert.equal(metadata.runs.using, "composite");
   const steps = metadata.runs.steps;
   const daggerStep = steps.find((step) => step.id === "dagger");

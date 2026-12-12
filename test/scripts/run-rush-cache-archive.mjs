@@ -2,7 +2,7 @@
 // Archive-format and path-scope controls only; no registry claims.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { connect } from "../../sdk/core.js";
+import { connect } from "../../clients/dagger/core.js";
 import { parseRushToolchain } from "../../src/rush-toolchain/parse.ts";
 import {
   buildRushCacheArchiveCommand,

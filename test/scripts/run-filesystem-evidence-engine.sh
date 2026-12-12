@@ -16,7 +16,7 @@ mkdir -- "${module}"
 # Use the working tree, not HEAD: this check must exercise uncommitted fixes.
 # Only copy module inputs. Never transfer an entire developer checkout, its
 # credentials, ignored dependencies, or untracked contents into the engine.
-git -C "${root}" ls-files -z -- dagger.json package.json tsconfig.json yarn.lock src |
+git -C "${root}" ls-files -z -- dagger-module.toml dagger.toml dagger.lock __dagger.dispatch.ts clients entrypoint package.json tsconfig.json tsconfig.dispatch.json yarn.lock src |
 	tar -C "${root}" --null -T - -cf - | tar -C "${module}" -xf -
 
 build_consumer() {

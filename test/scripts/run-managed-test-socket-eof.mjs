@@ -6,7 +6,7 @@ import { mkdtempSync, rmdirSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connection, dag } from "../../sdk/core.js";
+import { connection, dag } from "../../clients/dagger/core.js";
 
 // Keep the writer open until the server finishes sending; no length prefix.
 // Both clients run the identical probe, including its bounded inactivity wait.
@@ -48,7 +48,7 @@ try {
   await connection(async () => {
     assert.equal(
       await dag.version(),
-      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v0.21.12",
+      process.env.RD_PHASE3_EXPECT_ENGINE ?? "v1.0.0-beta.32+1a5c6d85",
     );
     const target = "/tmp/marker.sock";
     const script = `(${observe.toString()})(require('node:net'), process.argv[1]).then(console.log)`;

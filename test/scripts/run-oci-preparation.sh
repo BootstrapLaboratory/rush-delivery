@@ -9,8 +9,8 @@ source "${script_dir}/lib/oci-acceptance.sh"
 # shellcheck source=test/scripts/lib/oci-local-source.sh
 source "${script_dir}/lib/oci-local-source.sh"
 
-pin="$(node -p 'require(process.argv[1]).engineVersion' "${root}/dagger.json")"
-if ! version="$(dagger version)" || [[ ${version} != "dagger ${pin} "* ]]; then
+pin="v$(sed -n 's/^ARG DAGGER_VERSION=//p' "${root}/.devcontainer/Dockerfile")"
+if ! version="$(dagger version)" || [[ $(awk '$1=="version:" {print $2}' <<<"${version}") != "${pin}" ]]; then
 	printf 'Local OCI preparation requires the project Dagger CLI %s.\n' "${pin}" >&2
 	exit 1
 fi
@@ -27,6 +27,8 @@ oci_local_copy_module "${root}" "${module}"
 git -C "${root}" ls-files -z -- "${example}" |
 	tar -C "${root}" --null -T - -cf - | tar -C "${fixture}" --strip-components=2 -xf -
 cp -- "${root}/test/fixtures/oci-preparation/index.ts.template" "${module}/src/index.ts"
+# The adapter replaces the module's public methods; refresh its dispatch table.
+(cd "${module}" && git init -q && DAGGER_NO_NAG=1 dagger --silent generate --require-load --auto-apply)
 
 run_preparation() {
 	local label="$1" target="$2" status=0 detail
@@ -40,7 +42,9 @@ run_preparation() {
 		printf 'Local OCI preparation failed (%s): %s (exit %d).\n' "${label}" "${detail}" "${status}" >&2
 		exit "${status}"
 	fi
-	if [[ $(<"${scratch}/result") != "rush-delivery OCI preparation passed; engine=${pin}; targets=${target}" ]]; then
+	local marker
+	marker=$(<"${scratch}/result")
+	if [[ ${marker} != "rush-delivery OCI preparation passed; engine=${pin}; targets=${target}" && ${marker} != "rush-delivery OCI preparation passed; engine=${pin}+1a5c6d85; targets=${target}" ]]; then
 		printf 'Local OCI preparation returned no verified success marker for engine %s.\n' "${pin}" >&2
 		exit 1
 	fi

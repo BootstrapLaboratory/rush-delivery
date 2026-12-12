@@ -1,6 +1,6 @@
 // Phase 3 prerequisite, NOT a provider. No host files, sockets or credentials.
 import { randomUUID } from "node:crypto";
-import { connection, dag } from "../../sdk/core.js";
+import { connection, dag } from "../../clients/dagger/core.js";
 
 const image =
   "quay.io/podman/stable@sha256:3c692f6ec1adc26503f4d394f81d0e64ec3eefbfab97c3c02f990430354f165f";

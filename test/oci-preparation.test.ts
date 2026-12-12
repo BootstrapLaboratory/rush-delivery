@@ -116,7 +116,7 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
       "test/scripts/lib/oci-acceptance.sh",
       "test/scripts/lib/oci-local-source.sh",
       template,
-      "dagger.json",
+      ".devcontainer/Dockerfile",
       "src/index.ts",
     ]) {
       await mkdir(path.dirname(path.join(tmp, name)), { recursive: true });
@@ -155,15 +155,17 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
       adapter,
       /finalizeApplicationImage|executeOciPackageBatch|\.publish\(|scanEvidenceSocket|fixture-grype/,
     );
-    const pin = JSON.parse(
-      await readFile(path.join(tmp, "dagger.json"), "utf8"),
-    ).engineVersion;
+    const version = (await readFile(path.join(tmp, ".devcontainer/Dockerfile"), "utf8"))
+      .match(/^ARG DAGGER_VERSION=(\S+)$/mu);
+    assert.ok(version);
+    const pin = "v" + version[1];
     await writeFile(
       path.join(tmp, "dagger"),
       [
         "#!/usr/bin/env bash",
         "set -eu",
-        'if [[ $1 == version ]]; then echo "dagger ${TEST_PIN} linux/amd64"; exit 0; fi',
+        'if [[ $1 == version ]]; then echo "version: ${TEST_PIN}"; exit 0; fi',
+        'if [[ "$*" == "--silent generate --require-load --auto-apply" ]]; then exit 0; fi',
         "[[ $1 == --progress=logs && $2 == -m && $4 == call && $5 == check-preparation && $6 == --repo=* ]]",
         "[[ $# == 7 && $7 == '--targets-json=[\"matrix-worker\"]' ]]",
         'repo="${6#--repo=}"; [[ -f ${repo}/public && ! -e ${repo}/ignored-private ]]',
