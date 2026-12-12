@@ -6,6 +6,8 @@ test("host qualification refuses an inherited session even with a named endpoint
   for (const [extra, expected] of [
     [{}, 0],
     [{ DAGGER_SESSION_PORT: "1234" }, 1],
+    [{ DAGGER_SESSION_PORT: "" }, 1],
+    [{ DAGGER_SESSION_TOKEN: "" }, 1],
     [{ _EXPERIMENTAL_DAGGER_RUNNER_HOST: "stale" }, 1],
   ] as const) {
     const result = spawnSync(

@@ -21,6 +21,9 @@ inputs:
     description: Optional contents-read token for fetching this repository only.
     required: false
 outputs:
+  refusal:
+    description: lock-drift only if successful preparation changed the committed lock; never authorizes delivery.
+    value: ${{ steps.verify.outputs.refusal }}
   receipt:
     description: Binding for the dependent job; not a signature or standalone authorization.
     value: ${{ steps.verify.outputs.receipt }}

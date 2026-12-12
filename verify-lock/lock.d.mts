@@ -12,4 +12,5 @@ export function scope(params: {
   repository: string;
   kind?: string;
 }): object;
-export function receipt(selection: object, bytes: Buffer): string;
+export function tagSnapshot(repo: string): string;
+export function receipt(selection: object, bytes: Buffer, tags: string): string;

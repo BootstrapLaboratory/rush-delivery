@@ -101,10 +101,10 @@ export function git(cwd, args, extra = {}) {
     },
   );
 }
-export function blob(repo, sha) {
-  const tree = /^100644 blob ([0-9a-f]{40})\tdagger\.lock\n$/.exec(
-    git(repo, ["ls-tree", sha, "--", "dagger.lock"]).toString(),
-  );
+export function blob(repo, sha, optional = false) {
+  const entry = git(repo, ["ls-tree", sha, "--", "dagger.lock"]).toString();
+  if (!entry && optional) return null;
+  const tree = /^100644 blob ([0-9a-f]{40})\tdagger\.lock\n$/.exec(entry);
   requireThat(tree, "selected commit has no regular root dagger.lock");
   return {
     oid: tree[1],
@@ -179,6 +179,19 @@ export function scope({ sha, target, module, repository, kind = "managed" }) {
     deployTagPrefix: "deploy/prod",
   };
 }
-export function receipt(selection, bytes) {
-  return digest(JSON.stringify([selection, digest(bytes)]));
+export function tagSnapshot(repo) {
+  // Hash Git's sorted bytes, not a decoded string. Annotated tag objects
+  // identify their peeled targets too. Never print customer ref names.
+  return digest(
+    git(repo, [
+      "for-each-ref",
+      "--sort=refname",
+      "--format=%(objectname) %(refname)",
+      "refs/tags/",
+    ]),
+  );
+}
+export function receipt(selection, bytes, tags) {
+  requireThat(/^[a-f0-9]{64}$/.test(tags), "missing tag snapshot");
+  return digest(JSON.stringify(["v2", selection, digest(bytes), tags]));
 }

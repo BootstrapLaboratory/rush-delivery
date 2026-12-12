@@ -4,7 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { git, receipt, scope, validate } from "../verify-lock/lock.mjs";
+import {
+  git,
+  receipt,
+  scope,
+  tagSnapshot,
+  validate,
+} from "../verify-lock/lock.mjs";
 
 const cli = path.resolve("verify-lock/cli.mjs");
 const pin = Buffer.from(
@@ -53,6 +59,7 @@ test("no checkout: immutable Git blob, clean subprocess, job binding, private re
   };
   fs.writeFileSync(path.join(repo, "dagger.lock"), pin);
   const sha = commit();
+  git(repo, ["tag", "test-version", sha]);
   fs.appendFileSync(path.join(repo, "dagger.lock"), "\n");
   commit(); // a later HEAD must not change the selected bytes
   const gitBin = spawnSync("sh", ["-c", "command -v git"], {
@@ -62,10 +69,15 @@ test("no checkout: immutable Git blob, clean subprocess, job binding, private re
   fs.writeFileSync(
     path.join(bin, "git"),
     `#!/bin/bash
-exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
+GIT_ALLOW_PROTOCOL=file exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
     { mode: 0o755 },
   );
   fs.writeFileSync(path.join(bin, "dagger"), fake, { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(bin, "docker"),
+    '#!/bin/sh\ncase "$2" in show) echo named-context;; *) exit 1;; esac\n',
+    { mode: 0o755 },
+  );
   const env = {
     ...process.env,
     PATH: bin + ":" + process.env.PATH,
@@ -77,6 +89,7 @@ exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
     RD_KIND: "managed",
     GITHUB_OUTPUT: output,
     DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+    DOCKER_HOST: "unix:///tmp/synthetic-docker.sock",
     DAGGER_LEAVE_OLD_ENGINE: "true",
     GITHUB_TOKEN: "sentinel",
     RD_LOCK_SOURCE_TOKEN: "sentinel",
@@ -105,7 +118,11 @@ exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
     });
   const verified = run("action-verify");
   assert.equal(verified.status, 0, verified.stderr);
-  const expected = receipt(scope({ sha, target, module, repository }), pin);
+  const expected = receipt(
+    scope({ sha, target, module, repository }),
+    pin,
+    tagSnapshot(repo),
+  );
   assert.equal(fs.readFileSync(output, "utf8"), "receipt=" + expected + "\n");
   const seed = run("action-seed", { RD_RECEIPT: expected });
   assert.equal(seed.status, 0, seed.stderr);
@@ -120,6 +137,12 @@ exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
       { RD_MODULE: module.replaceAll("1", "2") },
       { RD_RUNTIME: "v0.21.12" },
       { RD_CACHE: "registry" },
+      { DAGGER_SESSION_PORT: "12345" },
+      { DAGGER_SESSION_PORT: "" },
+      { DAGGER_SESSION_TOKEN: "" },
+      { _EXPERIMENTAL_DAGGER_RUNNER_HOST: "stale" },
+      { DOCKER_CONTEXT: "alternate" },
+      { DOCKER_HOST: "" }, // on-disk context differs from isolated HOME
     ]) {
       assert.equal(
         run("action-seed", { RD_RECEIPT: expected, ...change }).status,
@@ -130,6 +153,74 @@ exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
     assert.equal(run("clean-workspace", { RD_LOCK_WORKSPACE: ws }).status, 0);
   }
   assert.equal(fs.existsSync(ws), false);
+  git(repo, ["tag", "new-version", sha]);
+  assert.match(
+    run("action-seed", { RD_RECEIPT: expected }).stderr,
+    /mismatched verify-lock receipt/,
+  );
+  const ordinary = (extra: NodeJS.ProcessEnv, bytes: Buffer | null) => {
+    fs.writeFileSync(output, "");
+    const r = run("action-workspace", extra);
+    assert.equal(r.status, 0, r.stderr);
+    const written = fs.readFileSync(output, "utf8");
+    const match = /^workspace=(.+)$/m.exec(written);
+    assert.ok(match);
+    assert.equal(written.includes("lock-sha256="), bytes !== null);
+    assert.doesNotMatch(written, /receipt=/);
+    const workspace = match[1]!;
+    try {
+      if (bytes)
+        assert.deepEqual(
+          fs.readFileSync(path.join(workspace, "dagger.lock")),
+          bytes,
+        );
+      else
+        assert.equal(fs.existsSync(path.join(workspace, "dagger.lock")), false);
+    } finally {
+      assert.equal(
+        run("clean-workspace", { RD_LOCK_WORKSPACE: workspace }).status,
+        0,
+      );
+    }
+  };
+  ordinary({}, pin); // selected Git SHA, not later branch HEAD or runner CWD
+  ordinary(
+    { RD_LOCK_CHECKOUT: repo, RD_REPOSITORY: "git@example.invalid:repo.git" },
+    pin,
+  );
+  ordinary(
+    { RD_MODE: "local_copy", RD_LOCAL_ROOT: repo },
+    Buffer.concat([pin, Buffer.from("\n")]),
+  );
+  const noLock = path.join(temp, "source without lock");
+  fs.mkdirSync(noLock);
+  ordinary({ RD_MODE: "local_copy", RD_LOCAL_ROOT: noLock }, null);
+  fs.symlinkSync(
+    path.join(repo, "dagger.lock"),
+    path.join(noLock, "dagger.lock"),
+  );
+  assert.equal(
+    run("action-workspace", { RD_MODE: "local_copy", RD_LOCAL_ROOT: noLock })
+      .status,
+    1,
+  );
+  assert.equal(run("action-workspace", { RD_SHA: "e".repeat(40) }).status, 1);
+  git(repo, ["rm", "-q", "dagger.lock"]);
+  git(repo, [
+    "-c",
+    "user.name=fixture",
+    "-c",
+    "user.email=t@example.invalid",
+    "commit",
+    "-qm",
+    "absent",
+  ]);
+  ordinary(
+    { RD_SHA: git(repo, ["rev-parse", "HEAD"]).toString().trim() },
+    null,
+  );
+  fs.symlinkSync("absent", path.join(repo, "dagger.lock"));
+  assert.equal(run("action-workspace", { RD_SHA: commit() }).status, 1);
   const project = path.join(temp, "local");
   fs.mkdirSync(project);
   git(project, ["init", "-q"]);
@@ -182,7 +273,12 @@ exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repository}' "$@"\n`,
     assert.equal(r.status, 1);
     assert.match(r.stderr, expectedError);
     assert.doesNotMatch(r.stderr, /sentinel|private\.example/);
-    assert.equal(fs.readFileSync(output, "utf8"), "");
+    assert.equal(
+      fs.readFileSync(output, "utf8"),
+      "RD_TARGET" in extra && extra.RD_TARGET === "drift-worker"
+        ? "refusal=lock-drift\n"
+        : "",
+    );
   }
 });
 
@@ -197,9 +293,12 @@ test("invalid tuples cannot be repaired silently; action gates precede release i
   const action = parse(fs.readFileSync("action.yml", "utf8"));
   const ids = action.runs.steps.map((s: { id: string }) => s.id);
   assert.ok(ids.indexOf("lock") < ids.indexOf("prepare"));
-  for (const id of ["selection", "dagger"])
+  for (const id of ["selection", "dagger"]) {
+    const step = action.runs.steps[ids.indexOf(id)];
     assert.match(
-      action.runs.steps[ids.indexOf(id)].with["dagger-flags"],
-      /steps\.lock\.outputs\.workspace/,
+      step.with["dagger-flags"],
+      /-W .*steps\.lock\.outputs\.workspace \|\| steps\.ordinary\.outputs\.workspace/,
     );
+    assert.equal(step.env.DOCKER_HOST, undefined); // retain the runner transport
+  }
 });

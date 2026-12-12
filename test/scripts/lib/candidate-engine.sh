@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Maintainer qualification only. No fallback to the user's default engine.
 rd_require_candidate() {
-	if [[ ${DAGGER_LEAVE_OLD_ENGINE-} != true || ! ${DAGGER_ENGINE-} =~ ^container\+docker://rd-beta32-[A-Za-z0-9-]+$ || -n ${_EXPERIMENTAL_DAGGER_RUNNER_HOST-} || -n ${DAGGER_SESSION_PORT-} || -n ${DAGGER_SESSION_TOKEN-} ]]; then
+	if [[ ${DAGGER_LEAVE_OLD_ENGINE-} != true || ! ${DAGGER_ENGINE-} =~ ^container\+docker://rd-beta32-[A-Za-z0-9-]+$ || -v _EXPERIMENTAL_DAGGER_RUNNER_HOST || -v DAGGER_SESSION_PORT || -v DAGGER_SESSION_TOKEN ]]; then
 		printf 'Qualification requires the explicit job-owned beta.32 engine and DAGGER_LEAVE_OLD_ENGINE=true.\n' >&2
 		return 1
 	fi

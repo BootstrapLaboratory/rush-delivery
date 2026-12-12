@@ -12,7 +12,11 @@ inputs:
     required: false
     default: ""
   lock-source-read-token:
-    description: Optional contents-read token for retrieving this repository's committed lock.
+    description: Contents-read token for the current repository's lock. Ordinary same-repository jobs default to github.token; protected jobs use only the explicit input.
+    required: false
+    default: ""
+  lock-source-checkout:
+    description: Optional ordinary Git-source Action input. Read the selected commit's root lock from this existing Git repository instead of fetching it (e.g. SSH or private mirror).
     required: false
     default: ""
   module:
@@ -207,6 +211,9 @@ inputs:
     default: ""
 
 outputs:
+  consumer-lock-sha256:
+    description: SHA-256 of the initial consumer lock in the private Dagger workspace (empty for ordinary first use). Not a verification receipt.
+    value: ${{ steps.lock.outputs.lock-sha256 || steps.ordinary.outputs.lock-sha256 }}
   input-dir:
     description: Private per-invocation input directory. On persistent runners remove after the last trusted step that uses these outputs.
     value: ${{ steps.prepare.outputs.input-dir }}
@@ -258,8 +265,34 @@ runs:
         RD_PREFIX: ${{ inputs.deploy-tag-prefix }}
         RD_TOOLCHAIN: ${{ inputs.toolchain-image-provider }}
         RD_CACHE: ${{ inputs.rush-cache-provider }}
+        RD_LOCK_CHECKOUT: ${{ inputs.lock-source-checkout }}
         RD_LOCK_SOURCE_TOKEN: ${{ inputs.lock-source-read-token }}
       run: node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" action-seed
+
+    - id: ordinary
+      name: Seed consumer pins without issuing a verification receipt
+      if: ${{ inputs.require-verified-lock == 'false' && inputs.verified-lock == '' }}
+      shell: bash
+      env:
+        RD_MODE: ${{ inputs.source-mode }}
+        RD_REPOSITORY: ${{ inputs.source-repository-url }}
+        RD_SHA: ${{ inputs.git-sha || github.sha }}
+        RD_REPO: ${{ inputs.repo }}
+        RD_POLICY: ${{ inputs.source-import-policy }}
+        RD_WORKDIR: ${{ inputs.workdir }}
+        RD_LOCK_CHECKOUT: ${{ inputs.lock-source-checkout }}
+        RD_READ_TOKEN: ${{ inputs.lock-source-read-token || github.token }}
+      run: |
+        set -euo pipefail
+        if [[ $RD_MODE == local_copy ]]; then
+          RD_LOCAL_ROOT=${RD_REPO:-$GITHUB_WORKSPACE}
+          if [[ $RD_POLICY == legacy && $RD_LOCAL_ROOT != /* ]]; then RD_LOCAL_ROOT="$RD_WORKDIR/$RD_LOCAL_ROOT"; fi
+          export RD_LOCAL_ROOT
+        elif [[ -z $RD_REPOSITORY || $RD_REPOSITORY == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" ]]; then
+          export RD_LOCK_SOURCE_TOKEN="$RD_READ_TOKEN"
+        fi
+        unset RD_READ_TOKEN
+        node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" action-workspace
 
     - id: prepare
       name: Prepare Rush Delivery inputs
@@ -321,8 +354,8 @@ runs:
         verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.prepare.outputs.probe-args }}
-        workdir: ${{ inputs.workdir }}
-        dagger-flags: ${{ steps.lock.outputs.workspace && format('-W {0} --progress plain', steps.lock.outputs.workspace) || inputs.dagger-flags }}
+        workdir: ${{ steps.lock.outputs.workspace || inputs.workdir }}
+        dagger-flags: ${{ format('{0} -W {1}', inputs.dagger-flags, steps.lock.outputs.workspace || steps.ordinary.outputs.workspace) }}
         cloud-token: ${{ inputs.dagger-cloud-token }}
 
     - id: evidence
@@ -350,17 +383,17 @@ runs:
         verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}
-        workdir: ${{ inputs.workdir }}
-        dagger-flags: ${{ steps.lock.outputs.workspace && format('-W {0} --progress plain', steps.lock.outputs.workspace) || inputs.dagger-flags }}
+        workdir: ${{ steps.lock.outputs.workspace || inputs.workdir }}
+        dagger-flags: ${{ format('{0} -W {1}', inputs.dagger-flags, steps.lock.outputs.workspace || steps.ordinary.outputs.workspace) }}
         cloud-token: ${{ inputs.dagger-cloud-token }}
         enable-github-summary: ${{ inputs.enable-github-summary }}
         summary-path: ${{ inputs.summary-path }}
 
-    - name: Remove protected delivery workspace
-      if: ${{ always() && steps.lock.outputs.workspace != '' }}
+    - name: Remove private delivery workspace
+      if: ${{ always() && (steps.lock.outputs.workspace != '' || steps.ordinary.outputs.workspace != '') }}
       shell: bash
       env:
-        RD_LOCK_WORKSPACE: ${{ steps.lock.outputs.workspace }}
+        RD_LOCK_WORKSPACE: ${{ steps.lock.outputs.workspace || steps.ordinary.outputs.workspace }}
       run: node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" clean-workspace
 
     - name: Close private scan evidence listener

@@ -15,9 +15,11 @@ assert.equal(
   "Protect other engines",
 );
 assert.ok(
-  !process.env._EXPERIMENTAL_DAGGER_RUNNER_HOST &&
-    !process.env.DAGGER_SESSION_PORT &&
-    !process.env.DAGGER_SESSION_TOKEN,
+  [
+    "_EXPERIMENTAL_DAGGER_RUNNER_HOST",
+    "DAGGER_SESSION_PORT",
+    "DAGGER_SESSION_TOKEN",
+  ].every((key) => !Object.hasOwn(process.env, key)),
   "Unexpected inherited session or legacy runner override",
 );
 const endpoint = /^container\+docker:\/\/(rd-beta32-[A-Za-z0-9-]+)$/.exec(

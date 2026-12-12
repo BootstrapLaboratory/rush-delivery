@@ -102,7 +102,7 @@ test("action metadata defines a composite action over dagger-for-github", () => 
     assert.equal(step.with?.verb, "${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}");
     assert.equal(step.with?.module, "${{ steps.prepare.outputs.module }}");
     assert.equal(step.with?.version, "${{ inputs.dagger-version }}");
-    assert.equal(step.with?.workdir, "${{ inputs.workdir }}");
+    assert.equal(step.with?.workdir, "${{ steps.lock.outputs.workspace || inputs.workdir }}");
   }
   assert.match(probe.if ?? "", /steps\.prepare\.outputs\.probe-args != ''/);
   assert.equal(probe.with?.args, "${{ steps.prepare.outputs.probe-args }}");
