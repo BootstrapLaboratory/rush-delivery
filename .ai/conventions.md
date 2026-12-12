@@ -34,6 +34,20 @@ On the v1 qualification branch, keep the CLI and engine on the exact candidate
 in the [devcontainer pin](../.devcontainer/Dockerfile) and generate the
 [native module](../dagger-module.toml) with its pinned SDK.
 
+On the candidate branch, provision the isolated engine as in the
+[lock qualification workflow](../.github/workflows/beta32-locks.yml). Run
+`bash test/scripts/regenerate-module.sh --check` to verify generation;
+use `--write` after changing module methods and review the diff. The wrapper
+runs the pinned generator in a private module copy. Its generated code is
+unmodified; beta's SDK rewrites the manifest without the maintained input
+allowlist, so do not run bare `dagger generate` in the framework checkout.
+Add new tracked runtime files under `src/` or `clients/` by exact path in
+`dagger-module.toml`; a wildcard would also admit untracked developer files.
+This policy bounds the module runtime, not an explicit Directory argument or
+the CLI’s own parsing of a local `.env`.
+The [module boundary check](../test/scripts/run-module-boundary.sh) exercises
+the generated runtime, separately from consumer source-import rules.
+
 - Update the local Dagger CLI in the current environment to the matching
   version. Verify the CLI and server versions in the connection handshake.
 - Update [`../.devcontainer/Dockerfile`](../.devcontainer/Dockerfile)

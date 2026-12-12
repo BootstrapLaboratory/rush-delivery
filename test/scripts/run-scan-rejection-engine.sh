@@ -4,6 +4,8 @@
 set -euo pipefail
 umask 077
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${script_dir}/lib/candidate-engine.sh"
+rd_require_candidate
 root="$(cd -- "${script_dir}/../.." && pwd)"
 # shellcheck source=test/scripts/lib/oci-local-source.sh
 source "${script_dir}/lib/oci-local-source.sh"
@@ -27,6 +29,7 @@ fixture="${tmp}/consumer"
 if [[ ${1-} == --package-only ]]; then
 	node "${script_dir}/build-oci-v081-matrix-fixture.mjs" mixed-package-only-ordered "${fixture}"
 fi
+cp -- "${root}/test/scripts/fixture-grype.sh" "${fixture}/ci/fixture-grype.sh"
 git -C "${fixture}" init -q
 git -C "${fixture}" add .
 git -C "${fixture}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
@@ -51,7 +54,7 @@ for(const anchor of [signature,call,publication]) {
 writeFileSync(path,source
   .replace(signature,"  imageTarball: File,\n  target: string,\n  ignoreFile?: string,")
   .replace(call,"scanImage(repo, imageTarball, target, plan.scan.ignore_file)")
-  .replace(boundary, '.from(EVIDENCE_HELPER).withFile("/grype", dag.currentModule().source().file("test/scripts/fixture-grype.sh"), {permissions:0o755}).withMountedFile("/fixture-report", repo.file(target === "matrix-later" ? "ci/fixture-pass.json" : "ci/fixture-report.json")).withMountedFile("/fixture-mode", repo.file("ci/fixture-mode"))')
+  .replace(boundary, '.from(EVIDENCE_HELPER).withFile("/grype", repo.file("ci/fixture-grype.sh"), {permissions:0o755}).withMountedFile("/fixture-report", repo.file(target === "matrix-later" ? "ci/fixture-pass.json" : "ci/fixture-report.json")).withMountedFile("/fixture-mode", repo.file("ci/fixture-mode"))')
   .replace(publication,'.withExec(["sh", "-c", "echo SCAN_FIXTURE_UNEXPECTED_PUBLICATION >&2; exit 97"]).stdout()'));
 const bytes='{"matches":[{"vulnerability":{"id":"fixture-sensitive-id","severity":"High"}},{"vulnerability":{"id":"fixture-unrated","severity":"Unknown"}}]}\n';
 writeFileSync(join(root,"../consumer/ci/fixture-report.json"),bytes);
@@ -60,7 +63,7 @@ writeFileSync(join(root,"../consumer/ci/fixture-mode"),"policy");
 JS
 cosign='ghcr.io/sigstore/cosign/cosign@sha256:d91bc4e7e95e8d2f549c747a72dc174f90579e410a1695f57f686674f84ce849'
 export RD_TEST_COSIGN_PASSWORD="test-only-${RANDOM}-${RANDOM}"
-dagger --no-mod --silent -c "container | from ${cosign} | with-secret-variable COSIGN_PASSWORD \$(secret env://RD_TEST_COSIGN_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export ${tmp}/keys" >/dev/null
+dagger -M --silent -c "container | from ${cosign} | with-secret-variable COSIGN_PASSWORD \$(secret env://RD_TEST_COSIGN_PASSWORD) | with-workdir /keys | with-exec --args=/ko-app/cosign,generate-key-pair,--output-key-prefix,/keys/cosign | directory /keys | export ${tmp}/keys" >/dev/null
 private_key="$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.key")"
 public_key="$(awk '{printf "%s\\n", $0}' "${tmp}/keys/cosign.pub")"
 {

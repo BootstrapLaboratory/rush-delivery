@@ -115,6 +115,17 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
       script,
       "test/scripts/lib/oci-acceptance.sh",
       "test/scripts/lib/oci-local-source.sh",
+      "test/scripts/lib/candidate-engine.sh",
+      "test/scripts/regenerate-module.sh",
+      "dagger-module.toml",
+      "dagger.toml",
+      "dagger.lock",
+      "__dagger.dispatch.ts",
+      "clients/loader.gen.ts",
+      "entrypoint/main.dang",
+      "tsconfig.json",
+      "package.json",
+      "yarn.lock",
       template,
       ".devcontainer/Dockerfile",
       "src/index.ts",
@@ -122,6 +133,18 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
       await mkdir(path.dirname(path.join(tmp, name)), { recursive: true });
       await copyFile(path.join(root, name), path.join(tmp, name));
     }
+    // This synthetic checkout tracks just two source inputs.
+    await writeFile(
+      path.join(tmp, "dagger-module.toml"),
+      (await readFile(path.join(tmp, "dagger-module.toml"), "utf8"))
+        .split("\n")
+        .filter(
+          (line) =>
+            !/^  "(clients|src)\//.test(line) ||
+            ['  "clients/loader.gen.ts",', '  "src/index.ts",'].includes(line),
+        )
+        .join("\n"),
+    );
     await mkdir(path.join(tmp, example), { recursive: true });
     await writeFile(path.join(tmp, example, "public"), "fixture");
     // Independent adapter test: stand in for the overlay writer.
@@ -155,8 +178,9 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
       adapter,
       /finalizeApplicationImage|executeOciPackageBatch|\.publish\(|scanEvidenceSocket|fixture-grype/,
     );
-    const version = (await readFile(path.join(tmp, ".devcontainer/Dockerfile"), "utf8"))
-      .match(/^ARG DAGGER_VERSION=(\S+)$/mu);
+    const version = (
+      await readFile(path.join(tmp, ".devcontainer/Dockerfile"), "utf8")
+    ).match(/^ARG DAGGER_VERSION=(\S+)$/mu);
     assert.ok(version);
     const pin = "v" + version[1];
     await writeFile(
@@ -165,17 +189,17 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
         "#!/usr/bin/env bash",
         "set -eu",
         'if [[ $1 == version ]]; then echo "version: ${TEST_PIN}"; exit 0; fi',
-        'if [[ "$*" == "--silent generate --require-load --auto-apply" ]]; then exit 0; fi',
+        'if [[ "$*" == "--silent generate --require-load --auto-apply" ]]; then sed -i "/^include = /,/^]/d" dagger-module.toml; exit 0; fi',
         "[[ $1 == --progress=logs && $2 == -m && $4 == call && $5 == check-preparation && $6 == --repo=* ]]",
         "[[ $# == 7 && $7 == '--targets-json=[\"matrix-worker\"]' ]]",
         'repo="${6#--repo=}"; [[ -f ${repo}/public && ! -e ${repo}/ignored-private ]]',
         'cmp "$3/src/index.ts" "$TEST_TEMPLATE"',
-        "[[ -f $3/src/stages/package-stage/package-only-selection.ts ]]",
+        "[[ ! -e $3/src/stages/package-stage/package-only-selection.ts ]]",
         "echo do-not-disclose >&2",
         'case "$TEST_MODE" in',
         'success) echo "' +
           marker +
-          '; engine=${TEST_PIN}; targets=control-plane-api,matrix-worker";;',
+          '; engine=${TEST_PIN}+1a5c6d85; targets=control-plane-api,matrix-worker";;',
         'wrong-engine) echo "' + marker + '; engine=v0.0.0";;',
         "wrong) echo do-not-disclose;;",
         'fail) echo "engine is shutting down" >&2; exit 19;;',
@@ -195,6 +219,8 @@ test("local maintainer gate checks its marker, propagates failure, and never inv
         encoding: "utf8",
         env: {
           PATH: tmp + ":" + process.env.PATH,
+          DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+          DAGGER_LEAVE_OLD_ENGINE: "true",
           TEST_MODE: mode,
           TEST_TEMPLATE: path.join(tmp, template),
           TEST_PIN: mode === "wrong-pin" ? "v0.0.0" : pin,
