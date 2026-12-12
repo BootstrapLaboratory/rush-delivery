@@ -506,10 +506,12 @@ render_invocation() {
 
 if [[ ${entrypoint} == workflow && (-n ${INPUT_EXTRA_ARGS-} || (${application_image_provider} != off && ${dry_run} =~ ^(0|[Ff]|false|False|FALSE)$)) ]]; then
 	probe_args="$(render_invocation dagger-selection workflow-needs-scan-evidence "${args[@]:1}")"
+	printf '%s\0' workflow-needs-scan-evidence "${args[@]:1}" >"${action_temp}/selection.argv"
 	write_output probe-args "${probe_args}"
 	args+=(--require-scan-evidence=true)
 fi
 call_args="$(render_invocation dagger-shell "${args[@]}")"
+printf '%s\0' "${args[@]}" >"${action_temp}/delivery.argv"
 
 write_output module "${module}"
 write_output verb "${dagger_verb}"

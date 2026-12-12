@@ -52,7 +52,7 @@ inputs:
     required: false
     default: "1"
   enable-github-summary:
-    description: Whether dagger/dagger-for-github should write a job summary.
+    description: Whether to append the delivery result to the job summary.
     required: false
     default: "false"
   summary-path:
@@ -294,6 +294,13 @@ runs:
         unset RD_READ_TOKEN
         node "$GITHUB_ACTION_PATH/verify-lock/cli.mjs" action-workspace
 
+    - id: cli
+      name: Select the qualified Dagger CLI
+      shell: bash
+      env:
+        RD_VERSION: ${{ inputs.dagger-version }}
+      run: bash "$GITHUB_ACTION_PATH/github-action/setup-cli.sh"
+
     - id: prepare
       name: Prepare Rush Delivery inputs
       shell: bash
@@ -345,18 +352,18 @@ runs:
     - id: selection
       name: Check whether selected workflow targets need private scan evidence
       if: ${{ steps.prepare.outputs.probe-args != '' }}
-      uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+      shell: bash
       env:
         DAGGER_NO_NAG: ${{ inputs.dagger-no-nag }}
-      with:
-        version: ${{ inputs.dagger-version }}
-        # A v1 Dagger script is a positional file, not the terminal "shell" verb.
-        verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
-        module: ${{ steps.prepare.outputs.module }}
-        args: ${{ steps.prepare.outputs.probe-args }}
-        workdir: ${{ steps.lock.outputs.workspace || inputs.workdir }}
-        dagger-flags: ${{ format('{0} -W {1}', inputs.dagger-flags, steps.lock.outputs.workspace || steps.ordinary.outputs.workspace) }}
-        cloud-token: ${{ inputs.dagger-cloud-token }}
+        DAGGER_CLOUD_TOKEN: ${{ inputs.dagger-cloud-token }}
+        RD_INPUT_DIR: ${{ steps.prepare.outputs.input-dir }}
+        RD_WORKSPACE: ${{ steps.lock.outputs.workspace || steps.ordinary.outputs.workspace }}
+        RD_WORKDIR: ${{ steps.lock.outputs.workspace || inputs.workdir }}
+        RD_FLAGS: ${{ inputs.dagger-flags }}
+        RD_MODULE: ${{ steps.prepare.outputs.module }}
+        RD_VERB: ${{ steps.prepare.outputs.verb }}
+        RD_EXTRA: ${{ inputs.extra-args }}
+      run: python3 "$GITHUB_ACTION_PATH/github-action/run-cli.py" selection
 
     - id: evidence
       name: Attach recovery only for selected live OCI images
@@ -375,19 +382,21 @@ runs:
 
     - id: dagger
       name: Run Rush Delivery
-      uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+      shell: bash
       env:
         DAGGER_NO_NAG: ${{ inputs.dagger-no-nag }}
-      with:
-        version: ${{ inputs.dagger-version }}
-        verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
-        module: ${{ steps.prepare.outputs.module }}
-        args: ${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}
-        workdir: ${{ steps.lock.outputs.workspace || inputs.workdir }}
-        dagger-flags: ${{ format('{0} -W {1}', inputs.dagger-flags, steps.lock.outputs.workspace || steps.ordinary.outputs.workspace) }}
-        cloud-token: ${{ inputs.dagger-cloud-token }}
-        enable-github-summary: ${{ inputs.enable-github-summary }}
-        summary-path: ${{ inputs.summary-path }}
+        DAGGER_CLOUD_TOKEN: ${{ inputs.dagger-cloud-token }}
+        RD_INPUT_DIR: ${{ steps.prepare.outputs.input-dir }}
+        RD_WORKSPACE: ${{ steps.lock.outputs.workspace || steps.ordinary.outputs.workspace }}
+        RD_WORKDIR: ${{ steps.lock.outputs.workspace || inputs.workdir }}
+        RD_FLAGS: ${{ inputs.dagger-flags }}
+        RD_MODULE: ${{ steps.prepare.outputs.module }}
+        RD_VERB: ${{ steps.prepare.outputs.verb }}
+        RD_EXTRA: ${{ inputs.extra-args }}
+        RD_IPC: ${{ steps.evidence.outputs.scan-evidence-ipc }}
+        RD_SUMMARY: ${{ inputs.enable-github-summary }}
+        RD_SUMMARY_PATH: ${{ inputs.summary-path }}
+      run: python3 "$GITHUB_ACTION_PATH/github-action/run-cli.py" delivery
 
     - name: Remove private delivery workspace
       if: ${{ always() && (steps.lock.outputs.workspace != '' || steps.ordinary.outputs.workspace != '') }}

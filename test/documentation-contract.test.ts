@@ -375,7 +375,7 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
 
   const action = parseYaml(await readRepoFile("action.yml")) as {
     inputs: Record<string, { default?: string; description?: string }>;
-    runs: { steps: Array<{ uses?: string }> };
+    runs: { steps: Array<{ run?: string; env?: { RD_VERSION?: string } }> };
   };
   const moduleManifest = await readRepoFile("dagger-module.toml");
   const rootPackage = JSON.parse(await readRepoFile("package.json")) as Record<
@@ -390,9 +390,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   assert.ok(devcontainer.split("\n").includes("ARG DAGGER_VERSION=" + daggerVersion.slice(1)));
   assert.ok(
     action.runs.steps.some(
-      (step) =>
-        step.uses ===
-        "dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77",
+      (step) => step.run?.includes("/github-action/setup-cli.sh") &&
+        step.env?.RD_VERSION === "${{ inputs.dagger-version }}",
     ),
   );
 

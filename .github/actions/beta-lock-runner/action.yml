@@ -30,6 +30,14 @@ runs:
         tar -xzf "$bin/cli.tgz" -C "$bin" dagger
         echo "$bin" >>"$GITHUB_PATH"
         echo "DAGGER_ENGINE=container+docker://rd-beta32-${GITHUB_JOB}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >>"$GITHUB_ENV"
+    - name: Check that the Action accepts the preinstalled beta CLI
+      shell: bash
+      env:
+        RD_VERSION: v1.0.0-beta.32
+      run: |
+        set -euo pipefail
+        # A successful reuse must not install a second CLI or update PATH.
+        GITHUB_PATH=/dev/full bash framework/github-action/setup-cli.sh
     - shell: bash
       run: bash framework/test/scripts/ci-candidate-engine.sh
     - id: fixture

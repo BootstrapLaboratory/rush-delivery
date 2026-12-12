@@ -14,6 +14,8 @@ This is an opt-in **candidate**, not a released upgrade. Keep production on Rush
 
 The verifier covers a single forced managed target, or a separately selected package-only path. Only the supported managed profile can feed the protected delivery Action. A green result does not freeze lookups made exclusively during live publication, signing or deployment; those gates still apply. If the project requires a guarantee against **every** new live lookup, do not use this candidate for that requirement.
 
+On a clean framework checkout select the local module explicitly: `dagger -m . call ping` must print `rush-delivery ready`. For the composite Action, see the [CLI prerequisites and argument rules](../github-action/README.md).
+
 ## Canary, failures and rollback
 
 The optional Rush install cache is mutable: a job reads the current registry tag even when its workspace has a lock. Otherwise the first cache hit could freeze an old archive for every later job. This exception is limited to the install-cache lookup; it does not disable locking for toolchain or application images.

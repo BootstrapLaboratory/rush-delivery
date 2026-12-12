@@ -86,7 +86,7 @@ jobs:
           dagger version
           # No scanner inputs or registry credentials exist at this step.
           # Preserve startup diagnostics even if the SDK constructor fails.
-          if ! dagger --progress=plain call ping >"${RUNNER_TEMP}/ping.out" 2>"${RUNNER_TEMP}/ping.log"; then
+          if ! dagger -m . --progress=plain call ping >"${RUNNER_TEMP}/ping.out" 2>"${RUNNER_TEMP}/ping.log"; then
             echo 'Cold module ping failed before credentials were supplied.' >&2
             exit 1
           fi

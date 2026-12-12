@@ -296,8 +296,8 @@ test("invalid tuples cannot be repaired silently; action gates precede release i
   for (const id of ["selection", "dagger"]) {
     const step = action.runs.steps[ids.indexOf(id)];
     assert.match(
-      step.with["dagger-flags"],
-      /-W .*steps\.lock\.outputs\.workspace \|\| steps\.ordinary\.outputs\.workspace/,
+      step.env.RD_WORKSPACE,
+      /steps\.lock\.outputs\.workspace \|\| steps\.ordinary\.outputs\.workspace/,
     );
     assert.equal(step.env.DOCKER_HOST, undefined); // retain the runner transport
   }

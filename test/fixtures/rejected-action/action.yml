@@ -42,7 +42,9 @@ runs:
         FIXTURE: ${{ inputs.fixture }}
       run: |
         set -euo pipefail
-        test "${REPORTS%/*}" = "${TEST_ACTION_STORE}"
-        cmp "${FIXTURE}/ci/fixture-report.json" "${REPORTS}/control-plane-api.grype.json"
-        test "$(stat -c %a "${REPORTS}/control-plane-api.grype.json")" = 600
+        [[ -n ${REPORTS} && ${REPORTS%/*} == "${TEST_ACTION_STORE}" ]] || { echo "No private evidence directory returned under the requested store."; exit 1; }
+        report="${REPORTS}/control-plane-api.grype.json"
+        [[ -f ${report} && ! -L ${report} ]] || { echo "Missing recovered Grype report."; exit 1; }
+        cmp -s "${FIXTURE}/ci/fixture-report.json" "${report}" || { echo "Recovered Grype report bytes differ."; exit 1; }
+        [[ $(stat -c %a "${report}") == 600 ]] || { echo "Recovered report permissions differ."; exit 1; }
         printf 'recovered=true\n' >>"${GITHUB_OUTPUT}"

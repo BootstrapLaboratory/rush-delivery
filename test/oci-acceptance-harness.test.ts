@@ -1455,21 +1455,21 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
 
   assert.equal(
     source.match(
-      /dagger --progress=logs call build-and-package-deploy-targets/g,
+      /dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --progress=logs call build-and-package-deploy-targets/g,
     )?.length,
     1,
   );
   assert.equal(
-    source.match(/dagger --silent call --json deploy-release/g)?.length,
+    source.match(/dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call --json deploy-release/g)?.length,
     1,
   );
   assert.match(
     source,
-    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger --progress=logs call build-and-package-deploy-targets/,
+    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --progress=logs call build-and-package-deploy-targets/,
   );
   assert.doesNotMatch(
     source,
-    /dagger --silent call build-and-package-deploy-targets/,
+    /dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call build-and-package-deploy-targets/,
   );
   assert.match(daggerSecuritySource, /dagger --progress=logs -c/);
   assert.match(daggerSecuritySource, /dagger --silent -c/);
@@ -1483,7 +1483,7 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
   );
   assert.match(
     source,
-    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger --silent call --json deploy-release/,
+    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call --json deploy-release/,
   );
   assert.match(
     source,

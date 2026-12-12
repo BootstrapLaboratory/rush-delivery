@@ -2,6 +2,15 @@
 
 For the beta candidate, see [verifying a consumer lock before delivery](../verify-lock/README.md) for the CLI, launcher workspace and two-job GitHub contract.
 
+The candidate composite Action requires Bash, Node and Python 3.8 or later.
+It reuses the exact beta.32 CLI on PATH or installs a checksum-pinned binary
+on Linux amd64/arm64. The flags and non-bounded `extra-args` are quoted
+argument lists, not host shell programs. Bounded imports use the launcher's
+Dagger script. The Action returns the CLI's stdout via `output`; failures
+report a stage and recognized scan totals when available, without replaying
+private subprocess output. Optional summaries contain a result and, when
+available, a trace link rather than the command or its inputs.
+
 The [source launcher](rush-delivery-local) doubles as the standalone asset.
 The [checksum manifest](launcher-checksums.json) distinguishes the bytes in
 this checkout (`bundled`) from an already published download. Both can be

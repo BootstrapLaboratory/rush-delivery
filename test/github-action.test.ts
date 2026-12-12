@@ -52,7 +52,7 @@ function runPrepare(env: Record<string, string>, ...args: string[]) {
   return result;
 }
 
-test("action metadata defines a composite action over dagger-for-github", () => {
+test("the composite action runs both invocations against the qualified CLI and seeded workspace", () => {
   const metadata = parseYaml(
     readFileSync(path.join(repoRoot, "action.yml"), "utf8"),
   ) as {
@@ -95,17 +95,15 @@ test("action metadata defines a composite action over dagger-for-github", () => 
   assert.ok(steps.indexOf(probe) < steps.indexOf(evidence));
   assert.ok(steps.indexOf(evidence) < steps.indexOf(daggerStep));
   for (const step of [probe, daggerStep]) {
-    assert.equal(
-      step.uses,
-      "dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77",
-    );
-    assert.equal(step.with?.verb, "${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}");
-    assert.equal(step.with?.module, "${{ steps.prepare.outputs.module }}");
-    assert.equal(step.with?.version, "${{ inputs.dagger-version }}");
-    assert.equal(step.with?.workdir, "${{ steps.lock.outputs.workspace || inputs.workdir }}");
+    assert.ok(steps.findIndex(s => s.id === "cli") < steps.indexOf(step));
+    assert.equal(step.uses, undefined);
+    assert.equal(step.env?.RD_VERB, "${{ steps.prepare.outputs.verb }}");
+    assert.equal(step.env?.RD_MODULE, "${{ steps.prepare.outputs.module }}");
+    assert.equal(step.env?.RD_WORKDIR, "${{ steps.lock.outputs.workspace || inputs.workdir }}");
   }
   assert.match(probe.if ?? "", /steps\.prepare\.outputs\.probe-args != ''/);
-  assert.equal(probe.with?.args, "${{ steps.prepare.outputs.probe-args }}");
+  assert.match(probe.run ?? "", /run-cli\.py" selection$/);
+  assert.match(daggerStep.run ?? "", /run-cli\.py" delivery$/);
   assert.ok(evidence.if);
   // Invalid/missing probe output must reach attach's strict parser; treating
   // it as false in a GitHub expression would bypass the failure locally tested below.
@@ -127,8 +125,8 @@ test("action metadata defines a composite action over dagger-for-github", () => 
     "${{ steps.prepare.outputs.verb }}",
   );
   assert.equal(
-    daggerStep.with?.args,
-    "${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}",
+    daggerStep.env?.RD_IPC,
+    "${{ steps.evidence.outputs.scan-evidence-ipc }}",
   );
   assert.equal(
     metadata.outputs["scan-evidence-dir"].value,
