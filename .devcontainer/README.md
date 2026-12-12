@@ -9,9 +9,23 @@ The only host runtime bind is the Podman socket directory, so socket replacement
 ## What survives
 
 - `/workspace`: a host bind mount, including `.git`, branch refs and objects.
-- `/home/node`: named volume `rush-delivery-dev-node-home` for the developer's home, private tools and long-lived linked worktrees. Never place the only copy of a worktree under a container's `/tmp`. Do not clone a nested checkout into the consumer source tree to make it persistent.
+- `/home/node`: named volume `rush-delivery-dev-node-home` for the developer's home, private tools and [local Git worktrees](#local-git-worktrees).
 - The previous `/root` volume is **not mounted** into the new session and is **not deleted**. Keep it as the recovery copy. Both homes contain private data.
 - `/tmp` and the container writable layer are disposable. Git commits survive there **only** when the shared Git object store is elsewhere. Uncommitted and ignored files require a separate copy.
+
+## Local Git worktrees
+
+Keep the main checkout at `/workspace`. Create each additional local development, review or qualification worktree in `/home/node/worktrees/<name>`, on the persistent home volume and outside the source checkout. This applies even to a short review: a container rebuild can discard uncommitted changes under `/tmp`.
+
+For example, to create a new branch and worktree from the main checkout's current commit:
+
+```bash
+mkdir -p /home/node/worktrees
+git -C /workspace worktree add -b review/example /home/node/worktrees/review-example HEAD
+git -C /workspace worktree list
+```
+
+If the branch already has a worktree, use the path from `git worktree list`. Disposable checkouts created by automated tests or CI for a single run are test fixtures, not a place to keep developer work.
 
 ## Before the first rebuild: migrate the home
 
