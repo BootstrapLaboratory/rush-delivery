@@ -651,4 +651,4 @@ if [[ ${rush_delivery_emit_shell} == "true" ]]; then
 	exit 0
 fi
 
-exec dagger shell -m "${rush_delivery_module}" -c "${rush_delivery_shell}"
+exec dagger -m "${rush_delivery_module}" -c "${rush_delivery_shell}"

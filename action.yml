@@ -279,7 +279,8 @@ runs:
         DAGGER_NO_NAG: ${{ inputs.dagger-no-nag }}
       with:
         version: ${{ inputs.dagger-version }}
-        verb: ${{ steps.prepare.outputs.verb }}
+        # A v1 Dagger script is a positional file, not the terminal "shell" verb.
+        verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.prepare.outputs.probe-args }}
         workdir: ${{ inputs.workdir }}
@@ -308,7 +309,7 @@ runs:
         DAGGER_NO_NAG: ${{ inputs.dagger-no-nag }}
       with:
         version: ${{ inputs.dagger-version }}
-        verb: ${{ steps.prepare.outputs.verb }}
+        verb: ${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}
         module: ${{ steps.prepare.outputs.module }}
         args: ${{ steps.evidence.outputs.args || steps.prepare.outputs.args }}
         workdir: ${{ inputs.workdir }}

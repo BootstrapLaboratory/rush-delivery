@@ -40,7 +40,7 @@ generated_shell="$({
 directory_shell="${generated_shell%%$'\n'*}"
 
 excluded="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | exists packages/excluded/node_modules/drop.txt"
 } 2>&1)"
 [[ ${excluded} == *false* ]] || {
@@ -49,7 +49,7 @@ excluded="$({
 }
 
 included="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | file packages/required/node_modules/keep.txt | contents"
 } 2>&1)"
 [[ ${included} == *'required generated tool'* ]] || {
@@ -58,7 +58,7 @@ included="$({
 }
 
 git_retained="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | directory .git | entries"
 } 2>&1)"
 [[ ${git_retained} == *HEAD* && ${git_retained} == *refs/* ]] || {
@@ -67,7 +67,7 @@ git_retained="$({
 }
 
 release_result="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${generated_shell}"
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${generated_shell}"
 } 2>&1)"
 [[ ${release_result} == *'"skipped": true'* ]] || {
 	printf '%s\n' "${release_result}" >&2
@@ -76,7 +76,7 @@ release_result="$({
 
 mandatory_failure="$({
 	mandatory_directory_shell="${directory_shell%)} --exclude='.git')"
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "
 ${mandatory_directory_shell}
 local-source --repo=\$repo | release-packages --dry-run=true
 " 2>&1

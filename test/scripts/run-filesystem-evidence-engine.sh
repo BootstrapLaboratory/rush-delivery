@@ -115,12 +115,12 @@ check_action_isolation() {
 	probe="$(awk '/^probe-args<</ {getline; print; exit}' "${manifest}")"
 	workflow_file="$(awk '/^args<</ {getline; print; exit}' "${manifest}")"
 	[[ ${probe} == "${scratch}"/rd-inputs.*/dagger-selection && ${workflow_file} == "${probe%/*}/dagger-shell" ]]
-	decision="$(dagger --silent -m "${module}" shell "${probe}")"
+	decision="$(dagger --silent -m "${module}" "${probe}")"
 	[[ ${decision} == false ]]
 	env -i PATH="${PATH}" RD_NEEDS_EVIDENCE="${decision}" GITHUB_OUTPUT="${attached}" INPUT_SCAN_EVIDENCE_ROOT="${nested}" \
 		"${root}/github-action/prepare-workflow.sh" --attach-scan-evidence
 	[[ ! -s ${attached} ]]
-	dagger --silent -m "${module}" shell "${workflow_file}" >"${scratch}/action-deploy.json"
+	dagger --silent -m "${module}" "${workflow_file}" >"${scratch}/action-deploy.json"
 	node "${script_dir}/verify-oci-v081-acceptance-matrix.mjs" filesystem-deploy "${scratch}/action-deploy.json" false
 	unexpected="$(find "${nested}" -mindepth 1 ! -name public-marker -print -quit)"
 	[[ -z ${unexpected} ]]

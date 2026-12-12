@@ -99,7 +99,7 @@ test("action metadata defines a composite action over dagger-for-github", () => 
       step.uses,
       "dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77",
     );
-    assert.equal(step.with?.verb, "${{ steps.prepare.outputs.verb }}");
+    assert.equal(step.with?.verb, "${{ steps.prepare.outputs.verb == 'call' && 'call' || '' }}");
     assert.equal(step.with?.module, "${{ steps.prepare.outputs.module }}");
     assert.equal(step.with?.version, "${{ inputs.dagger-version }}");
     assert.equal(step.with?.workdir, "${{ inputs.workdir }}");
