@@ -51,6 +51,9 @@ const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 120000 }).trim();
 let container;
 try {
+  // Keep incidental toolchain/inspection pins outside the framework lock.
+  // Reuse ONE workspace: fresh workspaces per step would mask stale pins.
+  execFileSync("git", ["init", "-q", scratch]);
   const hash = execFileSync(
     "perl",
     [
@@ -92,6 +95,9 @@ try {
     execFileSync(
       "dagger",
       [
+        "-W",
+        scratch,
+        "-M",
         "--silent",
         "run",
         "node",

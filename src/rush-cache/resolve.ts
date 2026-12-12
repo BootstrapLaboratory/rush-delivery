@@ -100,6 +100,9 @@ async function resolveGithubRushInstallCache(
   try {
     const cacheContainer = authenticatedContainer.from(
       plan.reference.reference,
+      // This is a writable install cache. A new job must see the latest
+      // archive published to the same tag, not a previous workspace pin.
+      { noLock: true },
     );
 
     await cacheContainer.sync();

@@ -382,9 +382,9 @@ await connection(async () => {
       providers: { github: { ...provider, image_namespace: "tools-403" } },
     },
   };
-  const lines = [],
-    log = console.log;
-  console.log = (...values) => lines.push(values.join(" "));
+  const lines = [];
+  const stderr = mock.method(console, "error", (...values) => lines.push(values.join(" ")));
+  const stdout = mock.method(console, "log", () => {});
   try {
     const baseContainer = await prepareRushWorkflowContainer(repo, options);
     const install = async () =>
@@ -419,9 +419,11 @@ await connection(async () => {
         );
       }
     }
+    assert.equal(stdout.mock.callCount(), 0, "registry diagnostics must not use stdout");
     assert.ok(!lines.join("\n").includes(token));
   } finally {
-    console.log = log;
+    stderr.mock.restore();
+    stdout.mock.restore();
   }
   console.log("Rush registry control passed:", step);
 });

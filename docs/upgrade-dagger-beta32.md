@@ -15,6 +15,8 @@ The verifier covers a single forced managed target, or a separately selected pac
 
 ## Canary, failures and rollback
 
+The optional Rush install cache is mutable: a job reads the current registry tag even when its workspace has a lock. Otherwise the first cache hit could freeze an old archive for every later job. This exception is limited to the install-cache lookup; it does not disable locking for toolchain or application images.
+
 1. Use a disposable Linux/amd64 checkout and job-owned engine. This is the platform exercised here; macOS, Windows, Linux/arm64 and alternative CI runner arrangements are not qualified by these results. Follow the [lock tutorial](tutorial/dagger-beta32-locks.md) without release credentials.
 2. Verify a fresh clone of the same commit, then exercise the negative control. A malformed file, symlink, staged-only change, missing committed blob or new pin after a successful Dagger exit must stop verification. Do not hand-edit a lock to silence an unexplained difference.
 3. If verification refuses: confirm the consumer SHA, module SHA, CLI/server pair, target and source mode. For genuine drift, reinitialize on a trusted clean checkout using that selection, review the diff, commit and reverify the new SHA. A Git read failure is not permission to fall back to another ref. Keep raw logs and private scanner evidence out of shared diagnostics.
