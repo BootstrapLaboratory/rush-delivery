@@ -1,7 +1,8 @@
 # Rush Delivery Documentation
 
-These docs track v0.12.0. If you're viewing a candidate preview before
-publication, use v0.11.0 in the version selector for production.
+For production, select v0.12.0. This branch also contains an unreleased
+[Dagger beta.32 upgrade guide](upgrade-dagger-beta32.md) and a
+[credential-free lock tutorial](tutorial/dagger-beta32-locks.md).
 
 Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
