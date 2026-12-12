@@ -1,0 +1,9 @@
+[modules.dagger-typescript-sdk]
+source = "github.com/dagger/typescript-sdk@295d59ed6783d17f0918d5a6bc965d1e05cb554c"
+
+[sdks.typescript]
+module = "dagger-typescript-sdk"
+
+[sdks.typescript.scopes."."]
+is-module = true
+name = "rush-delivery"

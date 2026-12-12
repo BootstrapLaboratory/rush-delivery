@@ -1,0 +1,5 @@
+name = "rush-delivery"
+
+[entrypoint]
+kind = "dang"
+source = "./entrypoint"

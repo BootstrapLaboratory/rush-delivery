@@ -33,15 +33,8 @@ class DaggerMetadataContractRepository implements MetadataContractRepository {
   }
 
   async isSymlink(path: string): Promise<boolean> {
-    try {
-      return (
-        (await this.repo
-          .stat(path, { doNotFollowSymlinks: true })
-          .fileType()) === FileType.Symlink
-      );
-    } catch {
-      return false;
-    }
+    const stat = await this.repo.stat(path, { doNotFollowSymlinks: true });
+    return stat !== null && (await stat.fileType()) === FileType.Symlink;
   }
 
   async readTextFile(path: string): Promise<string> {
