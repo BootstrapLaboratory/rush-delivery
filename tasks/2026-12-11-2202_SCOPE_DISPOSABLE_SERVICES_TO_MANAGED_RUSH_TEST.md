@@ -1,0 +1,796 @@
+# Disposable services and private failure diagnostics for managed Rush tests
+
+Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
+Phase 2 contract amended after review. Phase 3 started: the unprivileged
+nested Docker candidate failed its startup prerequisite on the pinned engine.
+Backend decision required; no product integration or release.** Baseline:
+Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
+Dagger CLI **and** engine `v0.21.12`. Proposed release: **v0.13.0**, an
+opt-in minor feature; confirm the next available minor with the owner before
+preparing versioned files. Do not edit the released tag.
+
+## What must work
+
+A repository can declare disposable dependencies for the **managed Build
+stage's single selected `rush test` invocation** in
+`build-and-package-deploy-targets`. Rush owns selection, dependency closure,
+command lines and scheduling. Test services, their connection values and
+private failure output are not inputs to install/build/lint/verify, Package,
+scan, sign, publish or Deploy. A failed or inconclusive mandatory test
+blocks the handoff, even in a dry run. Passing tests do not replace OCI gates.
+
+The client reports 11 managed roots, 34 successful Rush operations and 3,027
+tests with zero skips when providing PostgreSQL 17 (four roles/databases),
+Redis 7 and an isolated local OCI engine. These are **client observations**,
+not upstream acceptance counts. Use a public synthetic fixture; never request
+private logs, endpoints, source or credentials. Do not hardcode a client
+project, environment variable, database layout or CI provider in core.
+
+### Execution contract for the implementer
+
+| Surface | Required behavior for the first release |
+|---|---|
+| Managed combined command, provider off + dry run | With an authorized matching profile, run real tests without release credentials; export a planned v2 manifest for exactly the selected artifacts and supplied SHA only after tests and cleanup succeed. |
+| Same command, named live provider | Identical service/test gate. Only after success may normal Package perform its existing scan/publish/sign operations. No production deployment for qualification. |
+| Valid metadata with no profile file or no matching roots | Preserve existing behavior, including legacy post-test workspace semantics. No service pull/start, test secret generation, sink requirement or global cache change. A matching profile without caller authorization fails; it never falls back to legacy tests. |
+| Standalone Build/Package, explicit package-only combined command, composed workflow (including all-projects), Validate, npm release, direct Deploy | Not implicitly opted in. Preserve existing behavior; document supported surface precisely. If parity is required, first revise this matrix, authority and acceptance scope with the owner. |
+
+Read [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md)
+and [development/release guidance](../docs/development.md). Continue from the
+Phase 1 worktree. If moving to a fresh checkout, transfer **both this task
+and the [baseline harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)**;
+a branch name alone does not carry uncommitted files. The tag is the comparison
+point, not the edit target. Baseline self-check evidence is recorded below.
+Treat each phase's checks as exit criteria: record commit, command, status
+and safe evidence; leave blocked items unchecked. Use a separate reviewer
+for security decisions; small models should not weaken a failing control.
+This plan does not authorize hosting, registry writes, merge, tag or client contact.
+
+## Phase 1 — Reproduce the gap and settle two customer decisions
+
+**Model: GPT-6.2 Sol, high reasoning.** Deliverable: small failing fixture,
+passing control, and a decision record before public interfaces are frozen.
+
+- [x] Trace the tagged [combined command](../src/stages/package-stage/build-and-package-deploy-targets.ts),
+  [Build loop](../src/stages/build-stage/build-deploy-targets.ts),
+  [target arguments](../src/rush/rush-command-plan.ts), [build environment](../src/stages/build-stage/build-env.ts)
+  and [Validate metadata runner](../src/stages/validate/validation-runner.ts).
+  Validate binds services to metadata command steps, not to managed Rush
+  tests. The package-only combined command and standalone Build share
+  helpers; [workflow Build](../src/workflow/build-package-runner.ts) has its own loop.
+- [x] Starting with the [existing consumer harness](../test/scripts/run-rush-consumer-engine.mjs),
+  make build/lint succeed and a selected test fail specifically on a missing
+  test connection under provider-off dry run; no exported handoff. Show
+  the same test passes with a real disposable backing service independently.
+  Use the pinned CLI/engine handshake, not `ping` alone.
+- [x] **Q1 — shared test environment accepted.** The client verified all four
+  disposable PostgreSQL URLs in scope during **one** `rush test` with the
+  original project selection. Selected test processes, including dependencies
+  Rush schedules, share a trust boundary. Separate DB roles restrict what a
+  given login can do; they do not hide sibling URLs. Do not split invocations,
+  add package-specific wrappers or promise per-package credential isolation.
+  The required isolation is between **test and every other step**.
+- [x] **Q2 — Docker Engine API contract confirmed.** The two sandbox suites
+  use the Python Docker SDK, not a Docker CLI, build service or registry.
+  They need the [conformance matrix below](#docker-engine-acceptance-matrix).
+  This settles what to prove, **not** which backend is safe or available.
+  Engine support is opt-in for repositories, but required for this client's
+  profile. A PG/Redis-only result is not completion of this request.
+
+### Confirmed test fixture
+
+| Fixture input | Public acceptance shape |
+|---|---|
+| PostgreSQL 17 | Four separate databases and four non-superuser login roles. Expose one generated test URL per application: `CONTROL_PLANE_TEST_DATABASE_URL`, `DATABASE_URL`, `GITLAB_TRACKER_ADAPTER_DATABASE_URL`, `GITLAB_REPOSITORY_ADAPTER_DATABASE_URL`. Grant `CREATEDB` only to roles whose tests create/drop temporary databases; never give tests the bootstrap/admin login. |
+| Redis 7 | Control Plane uses logical database **15**. The repository chooses the connection variable; the client did not specify its name. |
+| Sandbox engine | Provide a fresh per-invocation Docker Engine API endpoint through test-only `DOCKER_HOST`. Pytest needs the API, not direct access to workload ports. Setup/preload is distinct from the test process and the release provider. |
+
+These are values for the example and synthetic fixture, not reserved application
+names or mandatory service versions in the framework. Treat connection values
+and private test output as test-only in both dry and live runs.
+
+### Docker Engine acceptance matrix
+
+Phase 3 must prove each row on the pinned Dagger CLI/engine pair; Phase 6 must
+exercise the same contract through the managed entrypoint. Record each row's
+result with safe evidence. A reachable API or a matching inspect response alone
+does not establish that the workload can use the requested feature.
+
+| ID | What the synthetic client must demonstrate |
+|---|---|
+| D1 — client and image identity | Python `docker.from_env()` and `ping()` reach only the disposable daemon. Preload approved, platform- and digest-pinned bytes under `alpine:3.16.3` for both helper and workload. Look up the tag, require nonempty `RepoDigests`, then resolve the returned repository digest **locally to the same image**. A config ID, tag alone or successful archive import is insufficient. Neither suite pulls, builds or pushes images, or receives registry credentials. |
+| D2 — container lifecycle | Create/start helper and workload, list using a label filter, inspect state and exit code, exec a command, read known stdout/stderr with bounded `json-file` logging, and exercise the `none` driver without requiring output from it. Exercise stop and kill on cancellation and remove the containers. |
+| D3 — networking | Exercise `network_mode=none` and separately create an **internal bridge**, attach a workload, inspect its private IP and form the `:3000` URL. Assert no ports are published; do **not** require an HTTP request to that URL. Remove the bridge. |
+| D4 — storage | Use a **named, size-limited tmpfs volume via the local volume driver** as a shared workspace between helper and workload. Also mount a separate container-local `/tmp` tmpfs. Round-trip known bytes between pytest's temporary directory and a container via `put_archive` / `get_archive`; no host bind mount. Verify sharing and remove the volume. |
+| D5 — workload security and limits | Run workloads as `65532:65532` (distinct from the outer Rush `run_as`), with read-only rootfs, all capabilities dropped, `no-new-privileges`, seccomp enabled and init. Verify effective CPU, memory/swap and PID limits using bounded probes or effective runtime controls, not the requested config alone. For workspace size, prove a small write succeeds and a bounded write beyond the configured quota fails **because the workspace is full**, not because of permissions or OOM. |
+| D6 — lifecycle and ownership | Each managed invocation gets its own fresh engine and mutable state. Demonstrate cleanup after success, failure and cancellation and isolation between concurrent runs. No runner Docker/Podman socket, outer Dagger control socket, host bind mounts or release credentials are available to tests. Workloads do not need privileged mode; that does not prove a candidate daemon is safe. |
+
+**Full 11-root acceptance rule:** Both required sandbox suites must be collected and actually
+run, each with at least one executed test, zero skips and a successful result.
+They can skip when the daemon is unreachable, so a green pytest/Rush exit alone
+is insufficient. This is a gate for these suites, not a framework-wide ban on
+skips or a requirement for every Rush project to use pytest.
+
+### Phase 1 evidence and handoff
+
+- The released module chooses targets from `ciPlan.deploy_targets` and runs
+  Rush with one `--to` per selected root. The Build loop installs Rush, applies
+  build-wide environment, and chains `build → lint → test → verify`; it
+  does not invoke the Validate metadata runner. Package consumes the built
+  directory, so an exec error prevents a successful handoff. Provider-off
+  and dry-run options do not skip the lifecycle.
+- Local reproduction command on the pinned Dagger pair (Node 24, generated
+  module SDK already available; use the repository's normal `dagger develop`
+  setup if missing):
+
+  ```sh
+  node test/scripts/run-managed-rush-test-services-baseline.mjs
+  ```
+
+  The [harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)
+  creates a committed synthetic consumer; the negative calls the published
+  module tag, not a worktree patch. For fixture
+  `1c9432558fbbbf514808430f6f1c3b271bf155ca`, actual Build/Package handshake
+  matched `v0.21.12` on both sides, build and lint wrote receipts, and test
+  observed both receipts under `1001:1002` before refusing the missing
+  fixture URL. No Verify success marker or export; the Git checkout
+  fingerprint did not change.
+- On the **same fixture commit**, an independent SDK control ran Rush
+  install, build and lint, then the original selected `rush test` with
+  a digest-pinned PostgreSQL 17 service attached only to that command.
+  The fixture used a generated password, no host port or persistent
+  volume, and checked a real temporary-table insert/read inside the test.
+  The control observed the SQL result `42`, stopped the service and left
+  the checkout unchanged. This is diagnostic evidence, not a supported
+  service-binding option, a production readiness/role-isolation proof,
+  or a reproduction of the client's 11 targets or private tests.
+- Baseline workspace `main` at `2bd27fbf736a99645648da0f7e9419d0f430e278`
+  differs from the tag only in the previous release task archive.
+  `npm run self-check:clean` passed (503/503) and `npm run typecheck` passed.
+- The client's follow-up settled Q1/Q2 above. The four-database/Redis setup,
+  the two Docker suites and the zero-skip gate have **not** been qualified
+  by Rush Delivery. The single-service control is not evidence for them.
+
+## Phase 2 — Specify opt-in metadata, selection and authority
+
+**Model: GPT-6.2 Astra, high reasoning.** Deliverable: reviewed contract and
+example before implementation. Attach the decision to this task.
+
+- [x] Default design: one optional, versioned, repository-owned test-services
+  file (proposed `.dagger/test-services/rush.yaml`), not Deploy/Validate
+  metadata, a toolchain schema bump or a list of new CLI flags. Sketch one
+  complete example using the confirmed fixture: aliases, pinned images/ports,
+  setup/readiness, all four application URLs, Redis DB 15 and the test-only
+  engine endpoint. Show how the selected profile requires a ready engine and
+  preserves one Rush invocation. Keep private diagnostics optional and separate.
+  Mark proposed syntax as such until tested.
+- [x] Decide whether activation is for each nonempty managed selection or
+  only matching selections. Prefer explicit opt-in with a documented
+  selector; if transitive membership is supported use Rush's actual selection,
+  not a new dependency resolver. Specify dependencies, duplicates, unknown
+  targets, empty/disjoint selection, two matching profiles and collisions;
+  deterministic result or clear rejection, never order-dependent overrides.
+- [x] Specify how to read definitions from the original trusted repository, not a modified
+  Build directory or artifact. Define where full-repo static validation
+  rejects invalid files vs. where a valid unselected service is never resolved
+  or started. Reject unsupported versions, unknown keys, duplicate mapping
+  keys/aliases/env names, invalid refs/ports/IDs, unsafe paths/references,
+  unresolved dependencies/cycles and ambiguous setup. In Phase 4 test runtime parser
+  **and** published JSON Schema; don't pretend schema alone checks references.
+- [x] Specify **who supplies what**. Prefer fresh generated disposable
+  service credentials, scoped setup/admin access separated from test app
+  roles; typed secret injection, no plaintext connection strings in YAML,
+  interpolation through a shell, broad host-env inheritance, lookup in
+  `deploy-env-file`, or registry/SSH/signing credentials for tests.
+  Reject collisions with build `pass_env`/`map_env`, protected inputs and
+  execution environment such as `HOME`/`PATH`; no implicit precedence.
+  Preserve the framework/toolchain inputs and existing UID/GID contract;
+  no caller-supplied Build environment is forwarded to opted-in tests in v1.
+- [x] Define the persistence contract: opt-in tests are a gate over post-lint
+  inputs; **default to discarding their filesystem writes**. Document that
+  verify/package cannot depend on test-generated files in this mode. If an
+  approved case needs an output, design an explicit, independently checked
+  handoff first. Never return the entire test workspace or retain raw logs
+  to preserve incidental behavior. Legacy mode remains unchanged.
+
+### Proposed v1 file (design only; v0.12.0 cannot use this)
+
+One optional file, `.dagger/test-services/rush.yaml`. Each profile describes
+one indivisible environment. This example assumes the named roots exist in
+the fixture mesh. A consumer substitutes **its managed roots**, not the names
+of four packages that happen to fail. The root list can include all eleven.
+
+```yaml
+version: rush-delivery-test-services/v1
+profiles:
+  managed-integration:
+    when_any_managed_root: [control-plane, execution-plane]
+    platform: linux/amd64
+    bootstrap_passwords: [pg-admin]
+    generate_passwords: [control, execution, tracker, repository, redis-app]
+    services:
+      pg:
+        image: docker.io/library/postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        port: 5432
+        secret_env: {POSTGRES_PASSWORD: pg-admin, CONTROL_PW: control, EXECUTION_PW: execution, TRACKER_PW: tracker, REPOSITORY_PW: repository}
+        files:
+          - {source: init-pg.sh, mount: /docker-entrypoint-initdb.d/10-apps.sh}
+        ready: {argv: [pg_isready, -h, '127.0.0.1', -U, postgres], timeout_seconds: 60}
+      cache:
+        image: docker.io/library/redis:7-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        port: 6379
+        secret_env: {REDISCLI_AUTH: redis-app}
+        files:
+          - {source: start-cache.sh, mount: /fixture/start-cache.sh}
+          - {source: probe-cache.sh, mount: /fixture/probe-cache.sh}
+        command: [/bin/sh, /fixture/start-cache.sh]
+        ready: {argv: [/bin/sh, /fixture/probe-cache.sh], stdout_equals: PONG, timeout_seconds: 30}
+    test_urls:
+      CONTROL_PLANE_TEST_DATABASE_URL: {service: pg, scheme: postgresql, user: control, password: control, path: control}
+      DATABASE_URL: {service: pg, scheme: postgresql, user: execution, password: execution, path: execution}
+      GITLAB_TRACKER_ADAPTER_DATABASE_URL: {service: pg, scheme: postgresql, user: tracker, password: tracker, path: tracker}
+      GITLAB_REPOSITORY_ADAPTER_DATABASE_URL: {service: pg, scheme: postgresql, user: repository, password: repository, path: repository}
+      CONTROL_PLANE_TEST_REDIS_URL: {service: cache, scheme: redis, password: redis-app, path: '15'}
+    docker_engine:
+      preload:
+        - tag: alpine:3.16.3
+          source: docker.io/library/alpine:3.16.3@sha256:b95359c2505145f16c6aa384f9cc74eeff78eb36d308ca4fd902eeeb0a0b161b
+```
+
+**How to read the example.** The PG pin comes from the baseline harness;
+Redis and Alpine pins identify image indexes from the public registry, not
+qualified runtimes. Resolve and verify the chosen platform's manifest and
+the local tag/digest relationship in Phase 3. `docker_engine` is a required
+capability **when present**; omission requests no daemon and no `DOCKER_HOST`.
+There is no backend image, host endpoint or privilege toggle in repository
+YAML. The framework owns its qualified implementation. The Redis variable
+name is illustrative, not required by the client.
+
+The named scripts are **consumer-owned fixture inputs**, not files to add
+in Phase 2. Their contract for the later runnable tutorial:
+
+- `init-pg.sh` runs through the stock image's fresh-cluster init hook. Using
+  its four application passwords, create matching login roles and databases
+  with each role as its own database owner. Revoke public access to the four
+  DBs, grant connection only as intended. No superuser, role creation or
+  replication for application roles; demonstrate `CREATEDB` on the execution
+  role as a fixture choice, not a claim about a particular customer's suite.
+  Initialization failures must prevent readiness. The TCP probe waits for the
+  final server, not the temporary init socket. Prove an authenticated query
+  with each application URL in acceptance, not just `pg_isready`.
+- `start-cache.sh` runs the pinned image's Redis server in the foreground
+  with authentication, using the generated password in a mode-0600 config
+  on private ephemeral storage; no secret on argv or printed output. The
+  setup script must drop to the image's Redis account before writing the
+  private config and starting Redis (do not assume a shell CMD drops UID).
+  Check config ownership/readability and the server's actual UID.
+- `probe-cache.sh` uses that same account and reads the generated password
+  from the service-private 0600 config into its own `REDISCLI_AUTH` (not
+  argv), then executes authenticated PING. Do not rely on secret environment
+  inheritance in Docker healthchecks. Compare stdout privately; tests then
+  read/write via their URL for DB 15.
+
+The service map key is its private DNS alias; `port` is internal, never
+published. Default to image entrypoint/CMD; `command`, if present, replaces
+CMD only. Run probe argv inside the individual service without shell
+expansion; require exit zero and, if given, exact trimmed stdout, within
+one overall deadline including retries. One fresh high-entropy URL-safe
+password per declared ID per invocation; `secret_env` routes opaque secrets
+to that service only. `test_urls` constructs a URL from typed components
+(declared alias/port, percent-encoded credentials and one path segment);
+inject the **whole URL** as a secret. No URL templates, host overrides,
+shell evaluation, literal passwords or references to host variables.
+
+### Who may activate a profile
+
+Two independent inputs are required. The checkout requests resources; the
+operator grants permission for **this invocation**. Append one optional
+boolean `allowTestServices` (CLI: `--allow-test-services=true`, default
+false) to the managed combined method only. It authorizes the entire matched
+profile, including its scripts and any declared daemon. Do not derive it from
+YAML, plan mode, Git SHA, provider selection, deploy env or ambient variables.
+It is a permission check, not proof of identity. The trusted invoking job or
+local operator must verify the exact checkout **and pipeline definition** they
+authorize. A repository-supplied SHA cannot establish trust in a caller-supplied
+[Directory](../src/index.ts). No service-enabled runner/control channel may
+be callable by untrusted PR code; an in-process boolean is not a security
+boundary against someone who controls the invoker. An adapter that cannot
+enforce that distinction must leave the permission off.
+
+Assume all selected test code can fully control the disposable Docker API.
+D1–D5 describe what the suites exercise, not a daemon ACL. D6 must hold even
+with that authority. Prove isolation of daemon state, host, release resources
+and other invocations before proposing a backend; never grant a host socket
+or relax this boundary to make a test pass.
+
+### Selection, validation and refusal rules
+
+| Input or event | Proposed result |
+|---|---|
+| File genuinely absent | Existing path, including legacy post-test workspace, even if caller grants permission. Only a confirmed missing component under a checked real directory counts as absent. |
+| File present at static metadata validation | Parse the original repository file and validate **all** profiles against the managed inventory, even unused ones. Check referenced setup files locally. No secret generation, image registry access, engine startup or diagnostics connection. Invalid metadata fails validation even for an empty selection. |
+| Valid file; supported managed entrypoint | Use [normalized CI plan roots](../src/ci-plan/parse-ci-plan.ts) after the [managed inventory check](../src/metadata/dagger-metadata-contract.ts). Match exact, case-sensitive intersection with each selector. Plan duplicates are already deduplicated preserving first occurrence. Do not reorder or augment Rush args. Unknown/package-only plan targets retain existing rejection. |
+| Empty/disjoint selection or only a transitive match | Zero matches: unchanged legacy path. Do not inspect Rush's dependency graph for matching. To cover a dependency's tests, list the roots that select them. |
+| Exactly one match; caller permission absent or false | Reject before Build or any service side effect, even when provider is off or this is a dry run. YAML alone cannot grant access. |
+| Exactly one match; caller explicitly grants permission | Plan once, provision once after successful lint. All selected roots and their Rush-scheduled dependencies share it in the single test invocation. Identical rule for dry and live. |
+| Two or more matching profiles, including through different roots | Reject before Build with the matching profile IDs; no merging, priority or provisioning. Reject duplicate roots within a configured selector at static validation, unlike repeated input plan roots. |
+| Other entrypoints | Never activate profiles. Existing full deploy-inventory validation may reject invalid metadata. Preserve the [release-only validation boundary](../src/metadata/metadata-contract.ts): when deploy metadata is not required, do not load this file or require a mesh. |
+
+For profile discovery, inspect each existing path component of
+`.dagger/test-services/rush.yaml` **without following links**. Intermediates
+must be real directories; the final file, when present, must be readable and
+regular. Reject wrong type, symlink (including dangling or ancestor link),
+permission/I/O error or indeterminate lookup. Apply the same containment
+rule to setup sources. A negative regular-file predicate is not proof of
+absence; the current [Dagger metadata adapter](../src/metadata/dagger-metadata-contract.ts)
+does not by itself distinguish all of these cases.
+
+Public diagnostics start at discovery, **before parsing**. For this file,
+replace parser/schema/I/O exception text with a fixed reason code, canonical
+metadata path, optional numeric line/column and known schema field. Never
+include a source excerpt, unknown key/value, unvalidated path, argv, URL,
+raw stdout/stderr or the original nested error. Do not pass an unsanitized
+exception to the existing metadata issue formatter. Apply the same rule to
+startup, readiness and cleanup failures; sanitize at source, before Dagger
+or CI emits output, not merely when formatting the final summary.
+
+Implement a closed schema and a strict YAML reader in Phase 4. Require the
+shown top-level keys, at least one profile and a nonempty distinct selector
+of known managed roots. Require at least one service or engine per profile;
+unused optional maps/lists may be omitted. Reject unknown versions/fields,
+duplicate YAML keys, merges/anchors, empty IDs, duplicate declarations,
+unused password IDs and unsupported service relationships (v1 has **no**
+service-to-service dependencies or setup DAG, so cycles are unrepresentable).
+Repeated references to the same declared password by its service and URL
+are intentional. Each URL must reference its own service's declared
+application password, never a bootstrap secret.
+
+**Secret ownership rule:** declare bootstrap-only IDs separately, never
+infer them from environment variable spelling. In the example,
+`pg-admin` belongs only to the separate `bootstrap_passwords` list;
+only `generate_passwords` IDs are eligible for `test_urls`. Both kinds
+may be projected into their owning service's `secret_env`; reject reuse
+across services or ambiguous ownership. Never expose a list of raw
+passwords to Rush.
+
+For static fields accept lowercase DNS-label service/profile/secret IDs,
+distinct uppercase environment names, integer ports 1–65535 and readiness
+deadlines 1–120 seconds. Restrict v1 URLs to the shown schemes and shape;
+reject delimiters in alias/user/path inputs, absolute URLs and query parts.
+Require explicit supported platform and digest-pinned public image refs;
+unique preload tags, no tag-only sources. Disallow reserved engine alias
+(`test-engine`) even if engine omitted. Setup sources must be regular files
+under the original `.dagger/test-services/` (no absolute paths, traversal,
+symlinks or special files). Only read-only file mounts into `/fixture/` or
+`/docker-entrypoint-initdb.d/` on that service; reject traversal, duplicate
+destinations and symlink escapes. No checkout mount, volumes from the host,
+host port publishing, generic capability grants or sockets in YAML.
+Runtime reference/ownership/containment checks supplement schema validation.
+
+### Visibility and persistence
+
+| Operation | What it may see | What must not cross this boundary |
+|---|---|---|
+| Framework validation / provider preflight | Original metadata, selected roots; existing provider validation may consume explicit operator inputs. | No fixture values at validation. Never forward provider/deploy env files or protected inputs to project commands. |
+| Rush install / build / lint | Existing toolchain/identity and the stage's approved Build projections at their existing point of injection. | No fixture bindings, endpoints, setup files mounted as services, or diagnostics sink. |
+| Service setup / readiness / engine preload | Only that service's image, approved setup files and assigned secrets. Framework preloads pinned public bytes into a fresh daemon. | No release identity, full workspace, other service's credentials or runner socket. No admin credential to tests. |
+| One selected Rush test | Isolated post-lint inputs, clean trusted toolchain defaults and configured identity, framework-set lifecycle values, shared app URLs and (only if selected) disposable `DOCKER_HOST`. | No Build projections, release credentials, service admin password, registry config, host socket, private sink handle or reusable writable cache. |
+| Verify / Package / scan / sign / publish / Deploy | Resume from the **pre-test post-lint** state only after the test gate and confirmed cleanup. Each stage receives only its existing grants. | No test environment, service handles, writable test caches, test-created files, JUnit data or raw stdout/stderr. |
+| Framework failure collector | Optional, operator-supplied private destination outside the checkout, limited to this invocation's diagnostics. | No destination in YAML; neither tests nor services receive it. Without a sink still fail, report safe stage/identifiers only. No fallback to public logs. Transport is a Phase 3/5 decision, not a flag approved here. |
+
+No Build-env passthrough field in v1. Reject `test_public_build_env` as an
+unknown key. Never copy any `pass_env`, `map_env` or `dry_run_defaults`
+output, directly or via an alias, into an opted-in test or service. Build
+and Verify retain their existing environment contract. Consequently tests
+that require an existing Build projection cannot use v1 unchanged; no
+opt-in means no change. The client fixture needs only generated inputs.
+This rule does not depend on enumerating provider credentials: the current
+[provider activation](../src/application-images/activation.ts) returns no
+protected names when off. Do not fetch provider metadata/values to enable
+the feature. Keep the existing live provider preflight and its refusals.
+
+Reject fixture-output collisions with the selected Build projection names,
+even for equal values. Reserve control/toolchain names (including `PATH`,
+`HOME`, `FAILURE_MODE`, `GIT_SHA`, `DRY_RUN`, `ARTIFACT_*`, loader
+overrides and `DOCKER_*`); only the framework can inject `DOCKER_HOST`.
+Validate structural conflicts statically and selection-dependent conflicts
+before execution. Reconstruct framework-owned values (e.g. `FAILURE_MODE`)
+from trusted constants/toolchain setup, not from a flattened Build env.
+Never put release keys in source, build outputs, caches or a base image;
+environment filtering cannot sanitize those bytes.
+
+Construct the test environment from approved inputs; branching an existing
+Build container that still carries disallowed environment values is not
+sufficient. Setup script *source* is ordinary repository content and must
+contain no credentials; the service-only mounts and generated values are
+not part of that content. Evaluate the one test exec before Verify; do not
+continue from its container.
+Isolate writable checkout, HOME, temporary files and all caches, including
+cache mounts; do not reuse cached successful test results. Preserve
+required installed inputs without sharing writable backing. If this cannot
+be proven, stop in Phase 3. No test-generated output handoff in v1.
+
+**Cleanup is part of the gate.** Track acquired resources as they are
+created, including partial setup. After success, failure or cancellation,
+stop/release only this invocation's resources within a bounded deadline.
+Confirm the daemon/services and their mutable state are gone or invalidated;
+an issued stop request alone is not confirmation. No Verify, Package, export,
+publish or signing until mandatory tests **and** cleanup succeed. Unconfirmed
+cleanup after green tests is a failed run. If tests/setup already failed,
+preserve that primary reason; report a safe secondary cleanup code. Neither
+failure permits handoff. On session loss, require independent expiry/reaping
+and verify it externally in qualification; do not claim a successful cleanup.
+
+**Who checks the suites?** Rush still schedules exactly the requested roots
+and their dependencies. Each selected suite owner fails its project test
+command for a missing, empty, skipped, errored or failed expected suite.
+A partial selection owes no results from packages Rush did not schedule.
+Provisioning the engine does not add packages to that selection.
+
+For the full synthetic 11-root plan, designate **one of those roots** as the
+fixture's acceptance coordinator with ordinary Rush dependencies on the two
+suite producers. In the fixture's test graph, its check runs after those
+producers, even if a producer exits zero without running pytest. It compares
+fresh invocation-local receipts to **two fixed expected suite IDs**, not to
+the set of reports discovered. Require successful pytest exits, positive
+executed counts and zero skips/errors/failures per ID. Missing, stale or
+unreadable results fail this same Rush invocation before handoff. Start
+with an empty private results area and require real execution (no cached
+receipts or coordinator). The qualification harness checks the full plan
+and actual coordinator execution separately. This is a fixture design, not
+a new core hook, global pytest policy or change to a consumer's graph.
+
+### Phase 2 review disposition and regression cases
+
+These are design decisions and **future** test oracles. They are not engine
+test results. Use the same cases for dry and live where applicable.
+
+| Review point | Positive and refusal controls for the implementing model |
+|---|---|
+| R1 — external permission | Trusted caller grants permission + one match → eligible. Same source selected, default/false grant → refusal before Build even in a dry run. PR adding YAML cannot set the grant on a trusted runner. Grant with no match → legacy; no daemon or service. |
+| R2 — Build env | With provider off, map a synthetic signing canary to `PUBLIC_LABEL` as a Build input. Build may see the alias; opted-in test/services must see neither name nor value, even via dry-run defaults. Attempted passthrough key → static refusal. Check ordinary legacy Build-env behavior without a match. Never use real keys. |
+| R3 — suite scope | Full 11-root run → two fresh suite IDs, zero skips each. Remove a producer's entire report but leave its exit green → coordinator fails before Package. A subset selecting only one suite owner checks that suite only; a subset selecting neither owner nor coordinator needs no reports. Same Rush args, no added operations. |
+| R4 — file discovery | Missing directory/file under a verified parent → legacy. Directory at file path, final/ancestor symlink, dangling link, read/stat failure or wrong ancestor type → safe error before provisioning. Repeat with empty/disjoint selection under full validation. |
+| R5 — cleanup | Tests green + simulated cleanup timeout → no Verify/export/publish/sign. Test failure + cleanup failure → test remains primary; cleanup reported separately. After success, partial setup or cancellation verify this run's resources are gone and concurrent runs remain intact. |
+| R6 — diagnostic privacy | Invalid YAML with a synthetic secret in a broken line/unknown key (also unselected), and a failing readiness probe emitting a canary → useful fixed public stage/reason, no canary in parser text, CLI output or engine traces. Check without a private sink. |
+
+**Handoff:** R1–R6 were rechecked against this amended design (static review
+only). No code, schema, runtime approval or release decision follows from
+this record. Apply the cases above during qualification; if any boundary
+cannot be demonstrated, stop and bring back the evidence. Do not weaken
+the contract. See Phase 3 for subsequent local evidence.
+
+## Phase 3 — Feasibility gates on the real pinned engine
+
+**Model: GPT-6.2 Astra, high reasoning.** Deliverable: local, disposable
+experiments with positive and refusal cases; no production access.
+
+### Local checkpoint — nested Docker startup refused (2026-12-12 UTC)
+
+At source HEAD `2bd27fb`, the local Dagger connection handshake reported
+client **and server** `v0.21.12` (confirmed with `dagger --progress=plain
+core version`). Tested the public `docker:29-dind-rootless` **linux/amd64
+manifest** pinned below, as an ordinary Dagger container with its default
+image user, no extra capabilities, socket bindings, checkout or host mounts.
+The image pulled, `id -u` returned `1000`, and the binary reported
+`rootlesskit version 3.4.0+dev`. A separate exec of `rootlesskit true`
+then failed with **operation not permitted**. This control asks RootlessKit
+to launch a no-op child, not a workload. No nested daemon or test endpoint
+was created. The result does not identify which kernel policy refused it.
+
+Reproduce from the Rush Delivery checkout with its generated SDK and Node 24:
+
+```sh
+dagger --silent run node --input-type=module <<'JS'
+import { connection, dag } from "./sdk/core.js";
+await connection(async () => {
+  const c = dag.container({ platform: "linux/amd64" }).from(
+    "docker.io/library/docker:29-dind-rootless@sha256:19cdef657bc34e7273c481170fca126ece4ec0ac3c5d942896f29196b883aa19"
+  );
+  console.log((await c.withExec(["id", "-u"]).stdout()).trim());
+  console.log((await c.withExec(["rootlesskit", "--version"]).stdout()).trim());
+  await c.withExec(["rootlesskit", "true"]).sync();
+});
+JS
+```
+
+| Gate | Recorded result |
+|---|---|
+| Ordinary nested rootless Docker candidate | Startup prerequisite refused. Reject this candidate **on this runner under the agreed permissions**. The official [rootless-in-Docker notes](https://docs.docker.com/engine/security/rootless/tips/#rootless-docker-in-docker) describe a privileged outer container; this attempt did not request one. |
+| D1–D6 | Not qualified. No Docker SDK ping, preload, digest lookup, container, quota or isolation check ran against a nested daemon. The client's engine remains a separate observation. |
+| PostgreSQL/Redis, one-shot test workspace and private failure diagnostics | Independent of this refusal; see the subsequent checkpoint below. |
+
+**Pending OCI decision:** a distinct disposable runner/VM backend requires
+owner authorization covering provisioning, reachability, cleanup and trust
+boundaries. Independent experiments below do not waive D1–D6. No host-daemon
+fallback, privileged retry, or host policy change.
+
+- [x] Prove service DNS and usable connections from the selected Rush image
+  as `1001:1002`. Show PG 17 initialization creates four independent
+  non-superuser roles/databases; connect with each designated URL and show
+  that *that login* can read/write its DB but not peers' protected data.
+  Exercise creation and removal of a temporary DB by a role granted `CREATEDB`.
+  Demonstrate Redis 7 read/write on logical DB 15. Check from the same
+  selected test invocation, not four package-scoped environments.
+  Prove the bounded probe observes the running service (not a fresh
+  container's localhost); an open port with a failing application probe
+  must not pass. Check Redis UID/config ownership, failed initialization,
+  timeout, cancellation and two concurrent runs.
+  Keep the database-specific provisioning in fixtures/repository setup.
+- [ ] Before wiring product code, try D1 (tag **and** repository-digest
+  resolution after preload), D4/D5 (volume sharing, quota and effective
+  limits) with the actual Python SDK. Record pinned inputs, backend and
+  runner prerequisites, and only safe result details. Do not assume a
+  particular import method preserves `RepoDigests`.
+- [ ] Complete [D1–D6](#docker-engine-acceptance-matrix) with least authority.
+  Review what privileges the daemon itself needs and who can reach its API.
+  No host port, host socket, inherited registry config or generic privileged
+  exec option. If any row fails or isolation requires unacceptable privileges,
+  **stop before product integration**, record the failed row and escalate
+  backend/scope for review. Do not fall back to the host daemon, drop the row
+  or pass an engine-less profile off as full client support. A partial release
+  requires explicit scope approval.
+- [x] Prove a one-shot test branch from the post-lint container: sync/evaluate
+  the test gate then continue from a clean branch, not the service-bound
+  container. Check actual SDK support; do not assume there is an unbind API.
+  Verify that shared writable mounts (including caches) cannot carry private
+  test files to subsequent phases. If isolation is not demonstrable, redesign.
+- [x] Prototype private failure collection while preserving the original Rush
+  exit status. Inspect the pinned Rush operation log behavior with concurrent
+  failures; distinguish separate stdout/stderr from combined output. Record
+  a faithful supported format, including missing/truncated cases. If Rush
+  doesn't expose both streams, don't relabel combined output or advertise
+  per-stream support; agree on the alternative before shipping.
+
+### Independent local controls — service and workspace evidence
+
+From the module checkout, run on the pinned Dagger pair and Node 24:
+
+```sh
+timeout 500 dagger --silent run node test/scripts/run-managed-rush-test-services-controls.mjs
+```
+
+The [experiment](../test/scripts/run-managed-rush-test-services-controls.mjs)
+uses the original toolchain and lifecycle planner, a disposable three-project
+fixture (two selected roots and a dependency), and a [project-side
+probe](../test/scripts/lib/managed-test-services-probe.cjs). No module API,
+credential provider, private log export, registry write or nested Docker.
+Each concurrent run owns its services and issues **one** selected Rush test;
+one probe uses all four URLs. This is not the client's four private suites
+or an implementation of the proposed YAML.
+
+| Observation on CLI/engine v0.21.12, Rush 5.160.0 | Consequence |
+|---|---|
+| Two simultaneous runs under `1001:1002`: four distinct non-superuser logins each read/wrote their own PG 17 DB; four cyclic peer-login controls were denied CONNECT. Only the execution role had CREATEDB and created/dropped a temporary database. Authenticated Redis 7 wrote/read DB 15; the key was absent from DB 0. | The shared invocation works for these fixture inputs without per-package execution. Redis ran as the image's redis account and required a config owned by that UID with mode 0600. |
+| On a live Redis service a probe saw PONG and deliberately exited 37; start refused. A broken PG init script refused with exit 41. A separate slow healthy probe (`sleep 4; exit 0`) **started** despite Docker healthcheck timeout 1s; explicit in-probe `timeout 1 sleep 9` refused with 124. A secret injected into Redis via `withSecretVariable` was absent from the healthcheck process, but its private config file was readable there. | Do not equate an open port with readiness or rely on healthcheck timeout metadata alone. Keep a real overall deadline in the future executor (including image/start/teardown delays), use the service-private credential source and never print probe output. |
+| Cooperatively cancelled one active Redis lease; its finally block stopped it. A fresh client (no service binding that could restart it) reached the endpoint before cancellation and could not reach it afterwards. A concurrently owned peer still answered PONG. | Normal cancellation is demonstrable. This does not qualify abrupt session loss, reaping after host failure or nested Docker cleanup. |
+| Test exec evaluated on a post-lint sibling after removing the synthetic Build projection and replacing the writable cache mount with a private temporary mount. Test wrote into checkout, HOME, /tmp and cache. Verify ran from the original sibling with its original cache: marker files were absent, as were the test URLs in its environment; host checkout fingerprint unchanged. | Use a separate evaluated branch, not an unbind operation. This proves the controlled fixture; it is not a generic scrubber for arbitrary Build outputs or arbitrary caller environments. |
+| Two failing Rush operations emitted distinct synthetic stdout/stderr markers. Each package had a combined operation log and a stderr-only log, **no stdout-only log** carrying the marker. Rush returned 1 for the failed invocation (children exited 23). | Phase 3's diagnostic format is **combined + stderr**, not separate stdout/stderr. The bounded controls below qualify the prototype, not private log delivery in production. |
+
+### Phase 3 diagnostic format — missing and truncated files
+
+Run just the log experiment, without provisioning PostgreSQL, Redis or Docker:
+
+```sh
+timeout 500 dagger --silent run node test/scripts/run-managed-rush-test-services-controls.mjs --logs-only
+```
+
+In the failed test container the [log control](../test/scripts/lib/managed-test-log-controls.cjs)
+locates both expected text logs for each fixture package, verifies their stream
+markers, then exercises ten cases on **private copies**. The second failed
+package stays intact while the first has either file, both, or neither; cases
+also combine a missing stream with an oversized sibling. Empty, one byte
+below the cap, exactly at it and one byte over are distinguished. The
+4096-byte cap is a fixture limit, not a proposed production default.
+
+| Per-stream result | Meaning |
+|---|---|
+| `missing` | No file at the expected path. No payload; do not substitute the combined log for stderr or a different package's log. |
+| `complete` | Present, 0 to 4096 bytes inclusive. Retain the exact source bytes, including an empty buffer for a present empty file. |
+| `truncated` | The reader found a 4097th byte. Retain exactly the first 4096 bytes without text decoding. This reports **collector-side** truncation; it cannot detect bytes never written by the producer. |
+
+On the pinned engine the wrapper preserved Rush's exit **1**; successful
+collection did not make the test pass. The local harness succeeds only after
+checking that failure, a fixed success receipt, empty diagnostic stderr, and
+an unchanged host fixture. No raw log is exported. Path hardening for arbitrary
+repositories, private transport, total budgets/retention and audit of actual
+CI/engine traces remain Phase 5 work. OCI feasibility remains blocked.
+
+## Phase 4 — Implement metadata and service orchestration
+
+**Model: GPT-6.2 Sol, high reasoning**, using the approved contract only.
+
+- [ ] Add types, paths, strict parser, root schema, fixtures, and link the
+  contract into [metadata validation](../src/metadata/metadata-contract.ts)
+  and its [tests](../test/metadata-contract.test.ts). Split pure validation
+  and plan generation from Dagger side effects. Add table-driven controls
+  for all Phase 2 errors; static validation must not provision anything.
+- [ ] Introduce the opt-in at the managed combined entrypoint; factor a
+  test-step executor rather than globally editing shared Rush commands.
+  Preserve input plan, exact `--to` arguments, DAG, parallelism, dependency
+  builds, install count, build/lint/test/verify order, existing provider
+  checks, and manifest version. Enforce the caller permission before Build.
+  One enabled run must not become two calls
+  to `rush test`. No project-name conditions or backend-specific CI secrets.
+- [ ] Start only selected resources after lint and before test. Provision
+  using pinned images, bounded readiness/teardown, per-invocation identity
+  and nonpersistent private state. Separate setup-only secrets/inputs from
+  app bindings and test credentials. Preserve allowed tool paths and
+  `run_as`. Discard the test branch on success or failure; release only
+  resources owned by this invocation, including after partial startup,
+  test failure and cancellation. Account for engine/session shutdown; don't
+  rely solely on a successful command returning or mask the original failure.
+- [ ] Wire only the Phase 3 qualified backend. If the selected profile
+  requests an engine and setup/preload/readiness fails, fail the test gate:
+  no degraded run without `DOCKER_HOST`. Keep test-only bindings on the
+  evaluated test branch in both provider modes. Repository-owned test
+  checks may fail that single Rush invocation; core must not parse pytest
+  output or hardcode suite names.
+- [ ] Check both layers of caching: Dagger must not deduplicate two service
+  instances or reuse an earlier test result; Rush incremental/build cache
+  must not silently skip required live-bound tests. Use supported Rush
+  controls or validate an explicit repository precondition. Do not disable
+  unrelated caching globally. Prove this with two identical simultaneous
+  selections and a warm repeat that changes from pass to fail.
+
+## Phase 5 — Private diagnostics without publication or leakage
+
+**Model: GPT-6.2 Astra, high reasoning.** Deliverable: independent review
+of failure paths, not just a successful log download.
+
+- [ ] On opted-in test failure return a fixed safe stage/reason plus safe
+  package/operation identifiers where known. Capture inside the test
+  boundary *before* Rush/Dagger/CI can print raw output; preserve failure
+  for setup errors, signals, output limits, absent logs and sink failures.
+  No arbitrary command lines, URLs, source contents or raw streams in public
+  progress/errors, return JSON or shared CI artifacts.
+- [ ] Make raw diagnostic recovery optional, explicitly operator-authorized
+  and **private**. A failed Dagger Directory call cannot export a successful
+  handoff. Follow relevant [private evidence tests](../test/private-scan-evidence.test.ts)
+  for isolation, but don't overload scanner evidence, reuse its socket, give
+  services a host filesystem, or change its refusal rules. Specify transport,
+  per-run location outside checkout, access, retention/deletion, and behavior
+  without a sink. If adding a public socket/launcher input, limit it to the
+  supported operation, append optional parameters, document and test it.
+- [ ] Normalize package names including scoped packages, reject traversal,
+  link tricks and overwrites. Impose byte/file/time caps and explicit
+  truncation, owner-only directories/files (0700/0600 where applicable).
+  Pin association to run, package and stream (or documented combined log).
+  Exercise multiple failing packages, failed dependency, no logs and partial
+  writes. Never auto-upload raw logs; even private output can contain private
+  source or test data. Redaction alone is not an isolation boundary.
+- [ ] Use unique synthetic canaries for test credentials, private output,
+  and deploy/provider/signing values. Assert absence from public CLI/engine
+  traces (including failure), downstream processes, checkout, writable
+  caches, manifests, exported bundle, and actual published OCI config and
+  layers; release canaries are never readable by project tests/services.
+  Check isolation with a test that writes to workspace, home and a cache.
+  Document trust assumptions: no claim to prevent intentional exfiltration
+  by arbitrary project code that was explicitly given a credential.
+
+## Phase 6 — End-to-end acceptance and regression matrix
+
+**Model: GPT-6.2 Sol, high reasoning.** Supply maintainers with a local
+script and safe summary so they don't need a 20-minute hosted run to debug.
+
+- [ ] Provide a deterministic public fixture with 11 selected managed
+  targets plus a dependency and an unselected control. Four test packages
+  do real SQL reads/writes through their designated fixture URLs in **one**
+  selected Rush test environment; exercise Redis DB 15 and the complete
+  [engine matrix](#docker-engine-acceptance-matrix). Project-side probes verify service
+  access and identity during test, and no test env/service access during
+  install/build/lint/verify/package. Confirm each expected test actually ran;
+  never count skip-on-missing-service as success or fabricate the client's
+  private operation/test totals.
+- [ ] Implement R3's two-suite full-plan coordinator and a legitimate
+  partial-plan control. Parse fresh per-suite results privately inside the
+  test boundary, not after publication. For the full selection require both
+  expected suites, nonempty execution, no failures/errors and **zero skips
+  per suite**. Missing, deselected, skipped-at-collection, stale or unreadable
+  results are not a pass.
+  Keep raw reports private; export only safe counts/status in acceptance evidence.
+- [ ] Negative control: after successful setup make the engine unreachable
+  **to the fixture tests**. Demonstrate that pytest's ordinary skip behavior
+  cannot make Rush succeed even if pytest exits zero. Observe the failed test
+  gate in provider-off and live modes: no successful manifest export, no
+  Package/publish/sign actions. A readiness failure alone does not test this
+  case. Also prove a missing mandatory suite cannot pass.
+- [ ] Run the following from the clean **consumer fixture** on the pinned
+  engine. `MODULE` is an absolute candidate checkout initially, then the
+  exact remote module ref. The plan selects the 11 fixture roots; keep
+  credentials and private exports outside the source tree. This proposed
+  post-implementation invocation is for the reviewed synthetic checkout on
+  a trusted runner, not for untrusted PR commands:
+
+  ```sh
+  set -eu
+  : "${MODULE:?set candidate module path or immutable ref}"
+  GIT_SHA="$(git rev-parse HEAD)"
+  OUT="$(mktemp -d)"
+  dagger -m "$MODULE" call validate-metadata-contract --repo=.
+  dagger -m "$MODULE" call build-and-package-deploy-targets \
+    --repo=. --ci-plan-file=ci/managed-plan.json --git-sha="$GIT_SHA" \
+    --allow-test-services=true --application-image-provider=off --dry-run=true \
+    export --path="$OUT/planned"
+  ```
+
+  Parse the v2 manifest using existing verifiers: assert target identities,
+  exact source SHA and planned OCI entries (no live reference/digest), not
+  just exit 0 or a count. No push, scan/sign, deploy, real release credentials
+  or private sink required. Run unchanged v0.12.0 fixtures without opt-in.
+- [ ] Live positive: local isolated registry and fixture-only signing
+  identity; build/test succeeds before Package, then independently retrieve
+  published bytes by digest and verify the usual signature/SPDX/SLSA. Live
+  negative: force a test failure **with otherwise valid publication inputs**;
+  externally observe zero new publication/signing actions, no planned/success
+  handoff, no Verify/Deploy, private recovery only if requested. Repeat
+  failure in provider-off mode. An invalid provider config failing earlier
+  is not evidence that the test gate worked.
+- [ ] Cover empty/unrelated selections; two runs with identical aliases;
+  readiness/setup/test/diagnostic/teardown failures and bounded cancellation;
+  warm caches; legacy and v2 toolchain identities; no services/sockets in
+  sibling entrypoints in the scope table. Verify teardown outside the fixture
+  after failure and on success, without deleting another run's resources.
+- [ ] Run `npm run typecheck`, `env -u OCI_V081_MATRIX_TEMP_ROOT npm test`,
+  and `npm run self-check:clean` **on committed HEAD** (the last archives
+  HEAD). Use the existing frozen Yarn install if dependencies are needed.
+  On untrusted PRs test validation and refusal without a grant; never give
+  checkout-controlled code a service-enabled runner. Run the enabled,
+  bounded real-engine smoke only on an isolated trusted runner after review
+  of the exact candidate and invoking workflow. Reserve expensive
+  private-registry/signing checks for the established acceptance workflow.
+  Record a safely shareable result and elapsed time, not raw test logs.
+
+## Phase 7 — Documentation, compatibility and independent review
+
+**Model: GPT-6.2 Sol, high reasoning** for docs; **GPT-6.2 Astra, high
+reasoning, fresh reviewer** for implementation/security sign-off.
+
+- [ ] Follow [versioned docs procedure](../docs/development.md): freeze the
+  latest released docs/sidebar **before editing root docs**. Preserve prior
+  versioned schemas, launcher checksums and docs. Confirm minor version,
+  create the new schema snapshot/IDs, update exact refs/defaults, launcher
+  checksums if applicable and both sites per [v0.12.0 precedent](completed/2026-12-11-1026_SUPPORT_UNPRIVILEGED_RUSH_PROJECT_EXECUTION.md).
+  No incidental Rush, Dagger or unrelated dependency upgrade.
+- [ ] Deliver one runnable start-to-finish tutorial from clean checkout and
+  a production guide: metadata, PG role/DB initialization, Redis, service
+  readiness, approved OCI capabilities/limits, provider-off selection,
+  failure/recovery, safe log disposal, cancellation, trusted vs untrusted
+  CI, live verification, compatibility and rollback. State precisely who
+  sees each credential; where package tests may put public verification
+  outputs; where raw diagnostics must never go. Keep unchanged repositories
+  free of new requirements. For rollback revert opt-in/config and pins
+  together. Explain shared URLs versus per-login DB permissions, and show
+  how to check both sandbox suites actually ran with zero skips. Claim only
+  engine operations and runner prerequisites proven in Phases 3 and 6.
+- [ ] Check examples/schema/links using [documentation tests](../test/documentation-contract.test.ts),
+  `npm run site:check`, `npm run site:build` and `npm run site:docusaurus:check`.
+  Actually execute tutorial commands on the proposed candidate, including
+  a failure. Compare against v0.12.0 on clean non-opt-in fixtures. Independent
+  reviewer checks each invariant against evidence, records findings by
+  severity, and rechecks fixes before recommending release.
+
+## Phase 8 — Qualification, publication and English client handoff
+
+**Model: GPT-6.2 Sol, high reasoning**, under release-owner authorization.
+
+- [ ] On final metadata-bearing SHA run normal CI, clean self-check, new
+  test-services gates, existing [consumer smoke](../.github/workflows/release-smoke.yml)
+  (`target_ref=expected_commit=<full SHA>`, `verify_release_asset=false`)
+  and [OCI acceptance](../.github/workflows/oci-acceptance.yml). Check every
+  job, actual registry cleanup and SHA. A local pass cannot replace hosted
+  permissions/asset tests; do not start hosted tests until local gates pass.
+- [ ] With approval merge; qualify the actual `main` SHA if different.
+  Create an annotated tag on that SHA, publish the tagged launcher and notes.
+  Re-download the public asset, compare tag bytes, checksum manifest and
+  release digest, verify Pages/schema bytes, and run post-tag consumer smoke
+  using the release tag/expected SHA and `verify_release_asset=true`, including
+  the new feature. Do not move a tag or mark release complete before proof.
+- [ ] Prepare (do not send without authorization) the English client reply:
+  exact pins, minimal tested config/tutorial, expected managed manifest,
+  isolated engine capabilities and exclusions, diagnostics retrieval and
+  cleanup, how to rerun their 11 selections and assert both private sandbox
+  suites executed with zero skips. Clearly
+  distinguish our fixture evidence from their 3,027 tests. Record links,
+  SHA, checksum and remaining limitations; move this task to `tasks/completed`
+  in a separate task-only change only when every required outcome is met.
