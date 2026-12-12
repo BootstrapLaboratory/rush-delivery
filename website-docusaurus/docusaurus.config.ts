@@ -12,6 +12,7 @@ const url =
   process.env.PAGES_SITE_URL ?? "https://bootstraplaboratory.github.io";
 const currentDocsVersion = "v0.12.0";
 const archivedDocsVersions = [
+  "v0.12.0",
   "v0.11.0",
   "v0.10.2",
   "v0.10.1",
@@ -77,7 +78,7 @@ const config: Config = {
           lastVersion: "current",
           versions: {
             current: {
-              label: currentDocsVersion,
+              label: "Unreleased (beta.32 candidate)",
               path: "",
               banner: "none",
               badge: false,
@@ -87,7 +88,7 @@ const config: Config = {
                 version,
                 {
                   label: version,
-                  banner: "unmaintained",
+                  banner: version === currentDocsVersion ? "none" : "unmaintained",
                 },
               ]),
             ),

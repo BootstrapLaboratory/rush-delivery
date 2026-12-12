@@ -422,8 +422,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const archivedVersions = JSON.parse(
     await readRepoFile("docs-versions/versions.json"),
   ) as string[];
-  assert.deepEqual(archivedVersions.slice(0, 2), [previousRelease, "v0.10.2"]);
-  assert.ok(!archivedVersions.includes(currentRelease));
+  assert.deepEqual(archivedVersions.slice(0, 3), [currentRelease, previousRelease, "v0.10.2"]);
+  assert.match(docusaurusConfig, /label: "Unreleased \(beta\.32 candidate\)"/u);
   assert.deepEqual(
     extractStringArrayConstant(docusaurusConfig, "archivedDocsVersions"),
     archivedVersions,
