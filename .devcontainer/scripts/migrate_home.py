@@ -15,18 +15,9 @@ import sys
 OLD = Path("/root")
 NEW = Path("/home/node")
 STAGE = ".rush-home-migration-incomplete"
-CONFLICT = ".rush-home-migration-conflicts"
 DONE = ".rush-home-migration-complete"
 CHANNELS = (".vscode-server", ".vscode-server-insiders")
 WORKTREES = ("rush-delivery-beta32-review", "rd-large-check", "rd-baseline", "rd-freeze")
-# Exclude by known purpose, never by generic names like .lock, .cache or *.db.
-SKIP = {
-    "rd-rebuild-backup-20261212-2021", ".npm/_cacache", ".npm/_logs",
-    ".cache/pip", ".codex/.tmp", ".codex/tmp", ".codex/ipc", ".codex/thread-writer-locks",
-    ".codex/.sqlite-maintenance.lock", ".codex/auth.lock", ".codex/auth.json.lock",
-    *(f".devcontainer/.{name}Marker" for name in ("onCreateCommand", "postCreateCommand", "updateContentCommand")),
-    *(f"{ch}/{name}" for ch in CHANNELS for name in ("bin", "extensionsCache", "data/logs", "data/CachedProfilesData")),
-}
 
 
 class Refused(Exception):
@@ -36,13 +27,6 @@ class Refused(Exception):
 def require(value, message):
     if not value:
         raise Refused(message)
-
-
-def excluded(rel):
-    if rel.as_posix() in SKIP:
-        return True
-    return (len(rel.parts) == 4 and rel.parts[0] in CHANNELS and rel.parts[1:3] == ("data", "Machine")
-            and rel.name.startswith((".connection-token-", ".devport-")))
 
 
 def link_value(path):
@@ -58,7 +42,6 @@ def digest(path):
 @dataclass
 class Item:
     rel: Path
-    out: Path
     kind: str
     mode: int
     size: int
@@ -66,49 +49,32 @@ class Item:
 
 def plan(old, new):
     require(old.is_dir() and new.is_dir() and not old.samefile(new), "Expected distinct homes.")
-    for reserved in (STAGE, CONFLICT, DONE):
-        require(not any(os.path.lexists(root / reserved) for root in (old, new)),
-                "Existing migration marker or conflict area: inspect both homes before retrying.")
-    items, skipped, conflicts = [], Counter(), []
+    require(not any(new.iterdir()), "Destination is not empty. Refusing to hide or overwrite a profile; inspect both homes.")
+    require(not any(os.path.lexists(old / reserved) for reserved in (STAGE, DONE)),
+            "Source contains a reserved migration marker; inspect before retrying.")
+    items, sockets = [], 0
 
-    def walk(rel, diverted=False, absent=False):
-        src, dst = old / rel, new / rel
+    def walk(rel):
+        nonlocal sockets
+        src = old / rel
         info = src.lstat()
-        if excluded(rel) or stat.S_ISSOCK(info.st_mode) or stat.S_ISFIFO(info.st_mode):
-            skipped[str(rel)] += 1
+        if stat.S_ISSOCK(info.st_mode):
+            sockets += 1
             return
-        kind = next((name for check, name in ((stat.S_ISDIR, "dir"), (stat.S_ISREG, "file"), (stat.S_ISLNK, "link"))
+        kind = next((name for check, name in ((stat.S_ISDIR, "dir"), (stat.S_ISREG, "file"),
+                                              (stat.S_ISLNK, "link"), (stat.S_ISFIFO, "fifo"))
                      if check(info.st_mode)), None)
         require(kind, "Unexpected device or unsupported special file: " + ascii(str(rel)))
         # New files are private. Preserve owner access/execute, never setuid or promote group access.
         mode = stat.S_IMODE(info.st_mode) & 0o700
-        exists = not (absent or diverted) and os.path.lexists(dst)
-        if exists:
-            dest_mode = dst.lstat().st_mode
-            # Keep complete application profiles together; never mix two databases or extension indexes.
-            protected = str(rel) in (*CHANNELS, ".codex", ".oh-my-zsh", "worktrees", ".local/opt/dagger-beta32",
-                                     ".ssh", ".gnupg", ".config/gh", ".docker")
-            if not protected and kind == "dir" and stat.S_ISDIR(dest_mode):
-                for child in sorted(src.iterdir()):
-                    walk(rel / child.name)
-                return
-            if (not protected and kind == "file" and stat.S_ISREG(dest_mode)
-                    and stat.S_IMODE(dest_mode) == mode and info.st_size == dst.stat().st_size
-                    and digest(src) == digest(dst)):
-                return
-            if not protected and kind == "link" and stat.S_ISLNK(dest_mode) and link_value(src) == os.readlink(dst):
-                return
-            conflicts.append(str(rel))
-            diverted = True
-        out = Path(CONFLICT) / rel if diverted else rel
-        items.append(Item(rel, out, kind, mode, info.st_size if kind == "file" else 0))
+        items.append(Item(rel, kind, mode, info.st_size if kind == "file" else 0))
         if kind == "dir":
             for child in sorted(src.iterdir()):
-                walk(rel / child.name, diverted, absent=True)
+                walk(rel / child.name)
 
     for child in sorted(old.iterdir()):
         walk(Path(child.name))
-    return items, skipped, conflicts
+    return items, sockets
 
 
 def safe_file(base, rel):
@@ -163,30 +129,31 @@ def relocate(profile, name):
 
 
 def migrate(old, new, apply):
-    items, skipped, conflicts = plan(old, new)
+    items, sockets = plan(old, new)
     sizes = Counter()
     for i in items:
         sizes[i.rel.parts[0]] += i.size
     print("Selected top-level entries (regular-file bytes before path updates):")
     for name, size in sizes.items():
         print(ascii(name), size)
-    for reason, paths in (("Excluded", skipped), ("Old version goes to private conflict area", conflicts)):
-        for p in paths:
-            print(reason + ":", ascii(p))
+    print("Unix socket endpoints not copied:", sockets)
     if not apply:
         print("Preview only. Neither home was changed.")
         return
     require(sum(sizes.values()) < shutil.disk_usage(new).free, "Insufficient free space on destination.")
+    new.chmod(0o700)
     stage = new / STAGE
     stage.mkdir(mode=0o700)
     # A failure leaves this marker/staging directory in place; no unattended retry.
     for i in items:
-        src, dst = old / i.rel, stage / i.out
+        src, dst = old / i.rel, stage / i.rel
         dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if i.kind == "dir":
             dst.mkdir(mode=0o700)
         elif i.kind == "link":
             dst.symlink_to(link_value(src))
+        elif i.kind == "fifo":
+            os.mkfifo(dst, 0o600)
         else:
             shutil.copyfile(src, dst)
             require(digest(src) == digest(dst), "Copied file failed byte verification.")
@@ -195,32 +162,25 @@ def migrate(old, new, apply):
     for i in items:
         if len(i.rel.parts) == 1 and str(i.rel) in (*CHANNELS, ".codex"):
             require(i.kind == "dir", "Expected an ordinary application profile directory.")
-            relocate(stage / i.out, str(i.rel))
+            relocate(stage / i.rel, str(i.rel))
     for i in reversed(items):
         if i.kind != "link":
-            path = stage / i.out
+            path = stage / i.rel
             # Closing the staged SQLite connection may checkpoint and remove its sidecars.
             if (i.rel in (Path(".codex/state_5.sqlite-wal"), Path(".codex/state_5.sqlite-shm"),
                           Path(".codex/state_5.sqlite-journal")) and not path.exists()):
                 continue
             path.chmod(i.mode)
 
-    def publish(src, dst):
-        if not os.path.lexists(dst):
-            src.rename(dst)
-            return
-        # Both homes remain offline. Only merge staging scaffolding into existing real dirs.
-        require(not dst.is_symlink() and dst.is_dir() and not src.is_symlink() and src.is_dir(),
-                "Unexpected destination collision during publication.")
-        for child in sorted(src.iterdir()):
-            publish(child, dst / child.name)
-        src.rmdir()
-
     for child in sorted(stage.iterdir()):
-        publish(child, new / child.name)
+        require(not os.path.lexists(new / child.name), "Unexpected destination collision during publication.")
+        child.rename(new / child.name)
     (new / DONE).touch(mode=0o600, exist_ok=False)
     stage.rmdir()
-    print(f"Copied and verified selected profile; {len(conflicts)} conflict(s). Keep the original volume.")
+    transcripts = sum(i.kind == "file" and i.rel.suffix == ".jsonl" and
+                      i.rel.parts[:2] in ((".codex", "sessions"), (".codex", "archived_sessions")) for i in items)
+    print(f"Copied and verified home, including {transcripts} Codex transcript files. "
+          "Keep the original volume until editor history and worktrees are confirmed.")
 
 
 if __name__ == "__main__":

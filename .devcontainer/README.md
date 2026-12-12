@@ -21,7 +21,7 @@ For the December root-to-node migration, **do this before opening the new contai
 bash .devcontainer/scripts/migrate-home.sh --dry-run
 ```
 
-Preview (also the default with no arguments) mounts **both** homes read-only. Review the selected top-level entries, byte counts, exclusions and conflicting paths locally. File contents, tokens, key material and hashes are not printed. If a volume is in use, inspect the reported IDs with `podman ps`. Only if you confirm it is the old devcontainer and all editor windows have closed, run `podman stop <confirmed-id>` and retry. Do not stop unrelated containers.
+Preview (also the default with no arguments) mounts **both** homes read-only. The destination must be empty. Review top-level entries, byte counts and the number of Unix sockets. For this retry expect both `worktrees` and `rd-rebuild-backup-20261212-2021`. File contents, tokens, key material and hashes are not printed. If a volume is in use, inspect the reported IDs with `podman ps`. Only if you confirm it is the old devcontainer and all editor windows have closed, run `podman stop <confirmed-id>` and retry. Do not stop unrelated containers.
 
 If the plan looks right, keep the volumes offline and run:
 
@@ -31,9 +31,9 @@ bash .devcontainer/scripts/migrate-home.sh --apply
 
 The helper uses the two existing named volumes and the pinned local image; there is no pull, network, host socket or checkout inside it. The source stays read-only. Regular files are staged and verified by SHA-256; new files belong to `node`, with only the source owner's access bits retained. Symlinks are copied as links, not followed. Absolute links under `/root` are relocated; other external targets must be supplied separately. This is a working profile, not a filesystem clone: hard-link relationships, ACLs, extended attributes and special permission bits are not reproduced.
 
-- **Included by default:** unknown personal files, shell and Git configuration, SSH keys, file-backed gh and GPG credentials, local tools, VS Code settings, extensions and private extension data, Codex settings, auth and persisted chats. Do not upload the volumes or the conflict directory. An external keyring or hardware key is not part of the old home.
-- **Left on the old volume:** sockets and FIFOs, the December worktree recovery archive, and specifically named caches, logs, runtime files, locks and lifecycle markers (see the [exclusion list](scripts/migrate_home.py)). Unknown lockfiles and SQLite WALs are not generically discarded. The staged extension indexes and Codex thread paths are relocated; arbitrary config files, chat text and extension databases are not searched and rewritten. Review custom absolute paths yourself.
-- **On collision:** existing destination files win. Older conflicting entries are saved under `/home/node/.rush-home-migration-conflicts/` with their relative paths. For credentials, editor profiles, oh-my-zsh, worktrees and the beta CLI, a conflicting subtree is kept together; do not merge two live databases by hand. Compare shell startup customizations with the new container's managed defaults.
+- **Included:** all ordinary files and directories, including caches, logs, credentials, lifecycle markers, worktrees, recovery archives, both editor profiles and Codex databases with their WALs. FIFOs are recreated without reading them. Only Unix socket endpoints are skipped; a running process must create and serve them again. Unexpected device nodes stop migration. Treat both volumes as private.
+- **Known path updates:** the staged extension indexes and Codex thread paths are relocated; arbitrary config files and conversation text are not rewritten. Existing filesystem links to external tools and external keyrings still need their targets. Stale cached state and lifecycle markers are deliberately retained: run the preflight yourself after rebuild.
+- **No merging:** even a single pre-existing destination entry stops preview and apply. Do not open the new editor before apply or let Compose seed the empty home. Do not delete a populated volume to bypass a refusal without checking what is unique to it.
 - **On failure:** keep both volumes, **do not rebuild yet**. A staging directory named `.rush-home-migration-incomplete` blocks automatic retry. An interruption during publication may have added some files; inspect the staging and destination before recovery. A successful apply writes `.rush-home-migration-complete` and also refuses to run again.
 
 After rebuild, confirm `id`, check `gh auth status` locally (do not use `--show-token`), and verify an expected Git remote with a normal read-only operation. Inspect remote **Extensions: Installed** and one setting in the same `/workspace`; open this Codex thread and an older one. An agent process and an already unlocked key do not survive restart. Keep the old volume until these checks and the worktree checks below pass.
@@ -42,13 +42,14 @@ After rebuild, confirm `id`, check `gh auth status` locally (do not use `--show-
 
 ```bash
 cd /workspace
+mountpoint /home/node && test -f /home/node/.rush-home-migration-complete
 bash .devcontainer/check-runner.sh
 id
 cat /proc/1/comm /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.max
 git status --short --branch
 ```
 
-Expect UID/GID 1000, an init process at PID 1 and a PID budget of 8192. Init reaps orphaned children; larger limits alone do not fix accumulating zombies. A tighter host/user-slice limit still takes precedence.
+For this migration, if the mount or marker check fails, stop: the editor may be using the old container's writable layer, not the migrated volume. On the host, inspect the actual container with `podman inspect <id> --format '{{range .Mounts}}{{println .Destination .Name}}{{end}}'` and confirm `/home/node rush-delivery-dev-node-home`. Expect UID/GID 1000, an init process at PID 1 and a PID budget of 8192. Init reaps orphaned children; larger limits alone do not fix accumulating zombies. A tighter host/user-slice limit still takes precedence.
 
 If worktrees were copied to the persistent home **from this same repository**, repair their links before pruning worktrees or starting qualification. For the December migration the four copies are:
 

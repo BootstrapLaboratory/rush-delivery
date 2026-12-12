@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from migrate_home import CHANNELS, CONFLICT, DONE, STAGE, Refused, migrate
+from migrate_home import CHANNELS, DONE, STAGE, Refused, migrate
 
 
 class Migration(unittest.TestCase):
@@ -43,13 +43,13 @@ class Migration(unittest.TestCase):
     def test_preview_and_copy(self):
         names = [".ssh/id_dev", ".config/gh/hosts.yml", ".gnupg/private-keys-v1.d/key",
                  ".codex/auth.json", ".unknown/cache/file", "document", "project/lock",
-                 ".vscode-server/data/User/workspaceStorage/example/state.vscdb"]
+                 ".vscode-server/data/User/workspaceStorage/example/state.vscdb",
+                 ".cache/pip/entry", ".npm/_cacache/file", "rd-rebuild-backup-20261212-2021/archive",
+                 ".vscode-server/data/Machine/.connection-token-fixture", ".codex/auth.lock",
+                 ".devcontainer/.postCreateCommandMarker", "worktrees/rush-delivery-beta32-review/.git"]
         for name in names:
             self.write(name, mode=0o644)
         self.write("bin/tool", mode=0o755)
-        self.write(".npm/_cacache/file")
-        self.write("rd-rebuild-backup-20261212-2021/archive")
-        self.write(".vscode-server/data/Machine/.connection-token-fixture")
         os.mkfifo(self.old / "fifo")
         with socket.socket(socket.AF_UNIX) as sock:
             sock.bind(str(self.old / "agent"))
@@ -60,31 +60,30 @@ class Migration(unittest.TestCase):
             self.assertEqual((self.new / name).read_bytes(), self.secret)
             self.assertEqual(stat.S_IMODE((self.new / name).stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE((self.new / "bin/tool").stat().st_mode), 0o700)
-        for name in ("agent", "fifo", ".npm/_cacache", "rd-rebuild-backup-20261212-2021",
-                     ".vscode-server/data/Machine/.connection-token-fixture"):
-            self.assertFalse((self.new / name).exists())
+        self.assertFalse((self.new / "agent").exists())
+        self.assertTrue((self.new / "fifo").is_fifo())
         self.assertTrue((self.new / DONE).exists())
         with self.assertRaises(Refused):
             self.run_copy()
 
-    def test_conflicts_and_links(self):
-        for name in (".bashrc", "worktrees/beta/file", ".local/opt/dagger-beta32/bin/dagger", ".ssh/key"):
-            self.write(name, b"old")
-            self.write(name, b"new", new=True)
-        self.write("dir/unknown")
-        self.write("same", b"identical")
-        self.write("same", b"identical", new=True)
+    def test_nonempty_destination_refused_before_any_copy(self):
+        self.write(".codex/sessions/tmp.jsonl")
+        self.write(".bashrc", b"new", new=True)
+        for apply in (False, True):
+            with self.assertRaisesRegex(Refused, "not empty"):
+                self.run_copy(apply)
+        self.assertEqual(list(self.new.iterdir()), [self.new / ".bashrc"])
+        self.assertEqual((self.new / ".bashrc").read_bytes(), b"new")
+
+    def test_links(self):
         outside = self.old.parent / "outside"
         outside.mkdir()
-        (self.new / "dir").symlink_to(outside)
+        (self.old / "dir").symlink_to(outside)
         (self.old / "abs").symlink_to("/root/bin/test")
         (self.old / "rel").symlink_to("../nowhere")
         self.run_copy()
         self.assertFalse(list(outside.iterdir()))
-        for name in (".bashrc", "worktrees/beta/file", ".local/opt/dagger-beta32/bin/dagger", ".ssh/key"):
-            self.assertEqual((self.new / name).read_bytes(), b"new")
-            self.assertEqual((self.new / CONFLICT / name).read_bytes(), b"old")
-        self.assertFalse((self.new / CONFLICT / "same").exists())
+        self.assertTrue((self.new / "dir").is_symlink())
         self.assertEqual(os.readlink(self.new / "abs"), "/home/node/bin/test")
         self.assertEqual(os.readlink(self.new / "rel"), "../nowhere")
 
@@ -101,7 +100,8 @@ class Migration(unittest.TestCase):
             self.write(channel + "/extensions/example-1/package.json")
             self.write(channel + "/extensions/extensions.json", json.dumps([{"relativeLocation": "example-1",
                 "location": {"path": "/root/" + channel + "/extensions/example-1", "scheme": "file"}}]).encode())
-        self.run_copy()
+        self.assertIn("including 1 Codex transcript files", self.run_copy())
+        self.assertEqual(stat.S_IMODE(self.new.stat().st_mode), 0o700)
         with contextlib.closing(sqlite3.connect(self.new / ".codex/state_5.sqlite")) as migrated:
             self.assertEqual(migrated.execute("select * from threads").fetchone(),
                              (1, "/home/node/" + rollout, "/home/node/worktrees/rd-baseline/pkg"))
