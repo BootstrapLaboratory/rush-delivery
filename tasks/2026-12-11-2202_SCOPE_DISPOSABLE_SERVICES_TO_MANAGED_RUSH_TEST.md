@@ -670,7 +670,8 @@ against the publisher's checksums. CLI commit `1a5c6d85`; server handshake
 `v1.0.0-beta.32+1a5c6d85`; amd64 engine manifest
 `registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0`.
 Used a new named Dagger engine and empty named state volume, distinct from
-the operator's Podman test socket. No change to the installed CLI or engine.
+the operator's Podman test socket. The installed CLI and project version pins
+were unchanged. See the engine cleanup incident below before repeating.
 
 | Candidate test | Result |
 |---|---|
@@ -679,7 +680,10 @@ the operator's Podman test socket. No change to the installed CLI or engine.
 | Full harness, matching beta SDK in a temporary fixture copy | Exit 0. Received the full Python SDK receipt including ordinary attached exec with exact stdout and exit code. The missing-input and forced post-ping refusal controls passed; Build/lint/Verify remained unbound. The fixture removed its labelled resources. No changes to the Python workload or the repository's generated SDK. |
 
 To repeat, use a scratch directory with the absolute beta CLI and run from
-there (the beta CLI can write a workspace `dagger.lock`). For provisioning,
+there (the beta CLI can write a workspace `dagger.lock`). Before invoking
+the candidate **even for discovery/help**, export `DAGGER_LEAVE_OLD_ENGINE=true`
+and an explicit `DAGGER_ENGINE` in the same shell for **all** CLI processes.
+Prefer a disposable runner if existing Dagger state must be preserved. For provisioning,
 use `DAGGER_ENGINE=image+docker://IMAGE?container=UNIQUE&volume=UNIQUE-state&cleanup=false`
 with the digest above and unused names. After provisioning, set
 `DAGGER_ENGINE=container+docker://UNIQUE` and
@@ -691,6 +695,17 @@ with its frozen Yarn lockfile (`tsc -p tsconfig.json --noCheck` is sufficient
 for this runtime experiment), and have the copy's `sdk/core.js` re-export
 its compiled `dist/src/index.js`. Keep the harness and Python probe unchanged.
 Afterward remove only the candidate engine and its verified state volume.
+
+**Local cleanup incident:** the two qualification runs used the explicitly
+named engine, but an auxiliary beta CLI invocation outside that environment
+also provisioned a default-named beta engine. Runtime events recorded its
+startup followed by removal of the existing v0.21.12 container; the old
+anonymous state volume was absent. The intended engine and this second beta
+engine were removed with their test volumes. The original CLI and stable
+image were used to recreate the v0.21.12 service with a fresh volume; the
+engine handshake returned v0.21.12. **The previous engine cache was not
+recovered.** Scoping `cleanup=false` to the provisioning URL alone is not a
+guard for unrelated CLI invocations.
 
 **Remaining decision:** prefer a stable 0.21.x backport compatible with
 the project's SDK. Alternatively, separately approve and qualify a v1 SDK
