@@ -1,9 +1,10 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 2 contract amended after review. Phase 3: 3/5 gates complete; neither
-tested nested rootless candidate (Docker or Podman) started on this runner.
-Backend decision required; no product integration or release.** Baseline:
+Phase 3: 3/5 gates complete. The client accepts a caller-supplied job-owned
+engine. Positive OCI qualification still needs a dedicated engine and writable
+store; nested engine startup is not a requirement. No implementation or release
+of the feature.** Baseline:
 Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
 Dagger CLI **and** engine `v0.21.12`. Proposed release: **v0.13.0**, an
 opt-in minor feature; confirm the next available minor with the owner before
@@ -83,7 +84,7 @@ passing control, and a decision record before public interfaces are frozen.
 |---|---|
 | PostgreSQL 17 | Four separate databases and four non-superuser login roles. Expose one generated test URL per application: `CONTROL_PLANE_TEST_DATABASE_URL`, `DATABASE_URL`, `GITLAB_TRACKER_ADAPTER_DATABASE_URL`, `GITLAB_REPOSITORY_ADAPTER_DATABASE_URL`. Grant `CREATEDB` only to roles whose tests create/drop temporary databases; never give tests the bootstrap/admin login. |
 | Redis 7 | Control Plane uses logical database **15**. The repository chooses the connection variable; the client did not specify its name. |
-| Sandbox engine | Provide a fresh per-invocation Docker Engine API endpoint through test-only `DOCKER_HOST`. Pytest needs the API, not direct access to workload ports. Setup/preload is distinct from the test process and the release provider. |
+| Sandbox engine | The platform or local operator supplies a fresh, job-exclusive Docker-compatible engine and writable store. Rush Delivery projects the supplied connection as test-only `DOCKER_HOST`. Pytest needs the API, not access to workload ports. No discovery of a host daemon. |
 
 These are values for the example and synthetic fixture, not reserved application
 names or mandatory service versions in the framework. Treat connection values
@@ -103,7 +104,7 @@ does not establish that the workload can use the requested feature.
 | D3 — networking | Exercise `network_mode=none` and separately create an **internal bridge**, attach a workload, inspect its private IP and form the `:3000` URL. Assert no ports are published; do **not** require an HTTP request to that URL. Remove the bridge. |
 | D4 — storage | Use a **named, size-limited tmpfs volume via the local volume driver** as a shared workspace between helper and workload. Also mount a separate container-local `/tmp` tmpfs. Round-trip known bytes between pytest's temporary directory and a container via `put_archive` / `get_archive`; no host bind mount. Verify sharing and remove the volume. |
 | D5 — workload security and limits | Run workloads as `65532:65532` (distinct from the outer Rush `run_as`), with read-only rootfs, all capabilities dropped, `no-new-privileges`, seccomp enabled and init. Verify effective CPU, memory/swap and PID limits using bounded probes or effective runtime controls, not the requested config alone. For workspace size, prove a small write succeeds and a bounded write beyond the configured quota fails **because the workspace is full**, not because of permissions or OOM. |
-| D6 — lifecycle and ownership | Each managed invocation gets its own fresh engine and mutable state. Demonstrate cleanup after success, failure and cancellation and isolation between concurrent runs. No runner Docker/Podman socket, outer Dagger control socket, host bind mounts or release credentials are available to tests. Workloads do not need privileged mode; that does not prove a candidate daemon is safe. |
+| D6 — lifecycle and ownership | From inside and outside two concurrent jobs, prove that neither can see the other's engine or writable state. Rush Delivery closes test access before Verify/Package; the supplier independently demonstrates destruction of **both engine and store at job end**, including failure and cancellation. Tests receive only the job-owned API; no shared host or Dagger control socket, host bind mounts or release credentials. No socket in helper/workload containers. |
 
 **Full 11-root acceptance rule:** Both required sandbox suites must be collected and actually
 run, each with at least one executed test, zero skips and a successful result.
@@ -243,7 +244,9 @@ qualified runtimes. Resolve and verify the chosen platform's manifest and
 the local tag/digest relationship in Phase 3. `docker_engine` is a required
 capability **when present**; omission requests no daemon and no `DOCKER_HOST`.
 There is no backend image, host endpoint or privilege toggle in repository
-YAML. The framework owns its qualified implementation. The Redis variable
+YAML. `preload` declares required image identity; the supplier stages the
+pinned bytes on the empty job store before testing. Verify the local tag and
+digest; do not silently pull from pytest. The Redis variable
 name is illustrative, not required by the client.
 
 The named scripts are **consumer-owned fixture inputs**, not files to add
@@ -283,7 +286,7 @@ shell evaluation, literal passwords or references to host variables.
 
 ### Who may activate a profile
 
-Two independent inputs are required. The checkout requests resources; the
+The checkout requests resources; the
 operator grants permission for **this invocation**. Append one optional
 boolean `allowTestServices` (CLI: `--allow-test-services=true`, default
 false) to the managed combined method only. It authorizes the entire matched
@@ -297,11 +300,24 @@ be callable by untrusted PR code; an in-process boolean is not a security
 boundary against someone who controls the invoker. An adapter that cannot
 enforce that distinction must leave the permission off.
 
-Assume all selected test code can fully control the disposable Docker API.
-D1–D5 describe what the suites exercise, not a daemon ACL. D6 must hold even
-with that authority. Prove isolation of daemon state, host, release resources
-and other invocations before proposing a backend; never grant a host socket
-or relax this boundary to make a test pass.
+### Supplied engine: owner, connection and lifetime (confirmed by the client)
+
+The alpha runs from a local checkout with a persistent shared host engine;
+it has no managed CI runner today. The client explicitly accepts a job-owned
+engine. Docker-in-Docker, Podman-in-Dagger and VMs are not prerequisites.
+Apply the **same contract to local CLI and CI**, including provider-off dry runs.
+
+| Owner | Required action | Boundary |
+|---|---|---|
+| CI platform or local operator | Provision a fresh engine with an exclusive writable image store for the job (one qualifying invocation per lease). Isolate the engine from other jobs, host control APIs, Dagger's own infrastructure and release workloads/credentials. Stage the pinned public fixture image. Register cleanup **before** handing over access; destroy engine and store at job end, including failure, cancellation or loss of the client process. | The job may continue through Verify and Package after test access closes. The supplier, not Rush Delivery or pytest, owns destruction, external observation and failure recovery. A persistent shared daemon with per-run labels, separate containers, or an empty final inventory does not qualify. |
+| Trusted invoker | For a matching OCI profile, grant `allowTestServices` **and explicitly supply** an invocation-scoped connection from that supplier. Proposed v1 transport to qualify: append an optional typed Dagger `Socket` named `testEngineSocket` (`--test-engine-socket`) to the managed combined method only. Pass only the dedicated test API, never a socket path from repository YAML. | The flag grants permission, not an engine. A socket path, successful ping, engine version or empty inventory cannot prove ownership/lifetime. Trust comes from the operator's provisioning and teardown controls; reject a known shared or unqualified endpoint at the caller boundary. Do not claim the module can recognize an arbitrary shared socket passed under a different name. |
+| Rush Delivery | Before Build check selection, permission and presence of the required capability. After lint, project that capability only into the isolated test branch at a private path usable by the configured Rush UID/GID; set `DOCKER_HOST` there. Run bounded readiness and local image identity checks in that boundary. On exit close access before downstream work. | No auto-provisioning, socket guessing or fallback to `DOCKER_HOST`, Docker contexts, the runner socket, Deploy socket or scanner socket. No implicit engine in provider-off mode. No connection in install/build/lint/verify/package/deploy, artifacts, unrelated services or helper/workload containers. |
+
+Assume the selected tests control the supplied API, not just operations D1–D5.
+Prove isolation and access closure; do not rely on hiding an environment
+variable while the socket or another routable endpoint remains accessible.
+The framework must not remove someone else's engine or treat a failed
+readiness check as permission to provision a replacement.
 
 ### Selection, validation and refusal rules
 
@@ -312,7 +328,8 @@ or relax this boundary to make a test pass.
 | Valid file; supported managed entrypoint | Use [normalized CI plan roots](../src/ci-plan/parse-ci-plan.ts) after the [managed inventory check](../src/metadata/dagger-metadata-contract.ts). Match exact, case-sensitive intersection with each selector. Plan duplicates are already deduplicated preserving first occurrence. Do not reorder or augment Rush args. Unknown/package-only plan targets retain existing rejection. |
 | Empty/disjoint selection or only a transitive match | Zero matches: unchanged legacy path. Do not inspect Rush's dependency graph for matching. To cover a dependency's tests, list the roots that select them. |
 | Exactly one match; caller permission absent or false | Reject before Build or any service side effect, even when provider is off or this is a dry run. YAML alone cannot grant access. |
-| Exactly one match; caller explicitly grants permission | Plan once, provision once after successful lint. All selected roots and their Rush-scheduled dependencies share it in the single test invocation. Identical rule for dry and live. |
+| One authorized match requires OCI; no explicit test engine supplied | Fail **before Build**, before provisioning test services and before any Package/export/sign. Safe reason: `The selected test profile requires a dedicated per-run OCI engine. No engine was supplied. The shared host engine is not used.` A present but unusable supplied connection fails its test-boundary readiness check; no fallback. |
+| One authorized match, prerequisites satisfied | Start only framework-owned services after lint. All selected roots and their Rush-scheduled dependencies share the profile in the single test invocation. A PG/Redis-only profile needs no engine. With no selected OCI requirement, never connect to or project an engine, even if a capability was supplied. |
 | Two or more matching profiles, including through different roots | Reject before Build with the matching profile IDs; no merging, priority or provisioning. Reject duplicate roots within a configured selector at static validation, unlike repeated input plan roots. |
 | Other entrypoints | Never activate profiles. Existing full deploy-inventory validation may reject invalid metadata. Preserve the [release-only validation boundary](../src/metadata/metadata-contract.ts): when deploy metadata is not required, do not load this file or require a mesh. |
 
@@ -373,8 +390,8 @@ Runtime reference/ownership/containment checks supplement schema validation.
 |---|---|---|
 | Framework validation / provider preflight | Original metadata, selected roots; existing provider validation may consume explicit operator inputs. | No fixture values at validation. Never forward provider/deploy env files or protected inputs to project commands. |
 | Rush install / build / lint | Existing toolchain/identity and the stage's approved Build projections at their existing point of injection. | No fixture bindings, endpoints, setup files mounted as services, or diagnostics sink. |
-| Service setup / readiness / engine preload | Only that service's image, approved setup files and assigned secrets. Framework preloads pinned public bytes into a fresh daemon. | No release identity, full workspace, other service's credentials or runner socket. No admin credential to tests. |
-| One selected Rush test | Isolated post-lint inputs, clean trusted toolchain defaults and configured identity, framework-set lifecycle values, shared app URLs and (only if selected) disposable `DOCKER_HOST`. | No Build projections, release credentials, service admin password, registry config, host socket, private sink handle or reusable writable cache. |
+| Service setup / readiness | Each framework-owned service gets only its image, approved setup files and assigned secrets. Engine preload belongs to the supplier. | No engine socket in PG/Redis; no release identity, full workspace, other service's credentials or shared runner socket. No admin credential to tests. |
+| One selected Rush test | Isolated post-lint inputs, clean trusted toolchain defaults and configured identity, framework-set lifecycle values, shared app URLs and (only if required and supplied) the dedicated test socket and its `DOCKER_HOST`. | No Build projections, release credentials, service admin password, registry config, shared host socket, private sink handle or reusable writable cache. |
 | Verify / Package / scan / sign / publish / Deploy | Resume from the **pre-test post-lint** state only after the test gate and confirmed cleanup. Each stage receives only its existing grants. | No test environment, service handles, writable test caches, test-created files, JUnit data or raw stdout/stderr. |
 | Framework failure collector | Optional, operator-supplied private destination outside the checkout, limited to this invocation's diagnostics. | No destination in YAML; neither tests nor services receive it. Without a sink still fail, report safe stage/identifiers only. No fallback to public logs. Transport is a Phase 3/5 decision, not a flag approved here. |
 
@@ -412,9 +429,10 @@ be proven, stop in Phase 3. No test-generated output handoff in v1.
 
 **Cleanup is part of the gate.** Track acquired resources as they are
 created, including partial setup. After success, failure or cancellation,
-stop/release only this invocation's resources within a bounded deadline.
-Confirm the daemon/services and their mutable state are gone or invalidated;
-an issued stop request alone is not confirmation. No Verify, Package, export,
+stop/release framework-owned services and confirm the test branch's engine
+access is gone within a bounded deadline. Do **not** wait for destruction of
+the supplier's engine before Verify: its separate deadline is job end.
+An issued stop request alone is not confirmation. No Verify, Package, export,
 publish or signing until mandatory tests **and** cleanup succeed. Unconfirmed
 cleanup after green tests is a failed run. If tests/setup already failed,
 preserve that primary reason; report a safe secondary cleanup code. Neither
@@ -425,7 +443,7 @@ and verify it externally in qualification; do not claim a successful cleanup.
 and their dependencies. Each selected suite owner fails its project test
 command for a missing, empty, skipped, errored or failed expected suite.
 A partial selection owes no results from packages Rush did not schedule.
-Provisioning the engine does not add packages to that selection.
+Supplying the engine does not add packages to that selection.
 
 For the full synthetic 11-root plan, designate **one of those roots** as the
 fixture's acceptance coordinator with ordinary Rush dependencies on the two
@@ -447,11 +465,11 @@ test results. Use the same cases for dry and live where applicable.
 
 | Review point | Positive and refusal controls for the implementing model |
 |---|---|
-| R1 — external permission | Trusted caller grants permission + one match → eligible. Same source selected, default/false grant → refusal before Build even in a dry run. PR adding YAML cannot set the grant on a trusted runner. Grant with no match → legacy; no daemon or service. |
+| R1 — external permission | One match + permission → eligible only if all requested capabilities are supplied. Default/false grant → refusal before Build even with a supplied socket. An OCI profile with permission but no supplied socket → dedicated-engine prerequisite error. PR adding YAML cannot grant authority. Grant with no match → legacy; no daemon or service. |
 | R2 — Build env | With provider off, map a synthetic signing canary to `PUBLIC_LABEL` as a Build input. Build may see the alias; opted-in test/services must see neither name nor value, even via dry-run defaults. Attempted passthrough key → static refusal. Check ordinary legacy Build-env behavior without a match. Never use real keys. |
 | R3 — suite scope | Full 11-root run → two fresh suite IDs, zero skips each. Remove a producer's entire report but leave its exit green → coordinator fails before Package. A subset selecting only one suite owner checks that suite only; a subset selecting neither owner nor coordinator needs no reports. Same Rush args, no added operations. |
 | R4 — file discovery | Missing directory/file under a verified parent → legacy. Directory at file path, final/ancestor symlink, dangling link, read/stat failure or wrong ancestor type → safe error before provisioning. Repeat with empty/disjoint selection under full validation. |
-| R5 — cleanup | Tests green + simulated cleanup timeout → no Verify/export/publish/sign. Test failure + cleanup failure → test remains primary; cleanup reported separately. After success, partial setup or cancellation verify this run's resources are gone and concurrent runs remain intact. |
+| R5 — cleanup | Tests green + unconfirmed test-access closure or framework service cleanup → no Verify/export/publish/sign. Test failure + cleanup failure → test remains primary; cleanup reported separately. Independently check supplier teardown at job end after success, failure and cancellation; an untouched peer must remain usable. |
 | R6 — diagnostic privacy | Invalid YAML with a synthetic secret in a broken line/unknown key (also unselected), and a failing readiness probe emitting a canary → useful fixed public stage/reason, no canary in parser text, CLI output or engine traces. Check without a private sink. |
 
 **Handoff:** R1–R6 were rechecked against this amended design (static review
@@ -524,10 +542,12 @@ digest lookup or D1–D6 workload checks ran: there was no usable API to
 qualify. This identifies the refused operation, not the precise host policy
 or a limitation of all Podman versions or Dagger runners.
 
-**Pending OCI decision:** a distinct disposable runner/VM backend requires
-owner authorization covering provisioning, reachability, cleanup and trust
-boundaries. Independent experiments below do not waive D1–D6. No host-daemon
-fallback, privileged retry, or host policy change.
+**Next OCI prerequisite:** a trusted supplier must make an exclusive engine
+and writable store available for a positive local or CI experiment. The
+above refusals are historical results for two attempted provisioning methods,
+not failures of the newly confirmed supplied-engine contract. Do not retry
+nested daemons, provision infrastructure without approval, or use the shared
+host API to manufacture a positive result.
 
 - [x] Prove service DNS and usable connections from the selected Rush image
   as `1001:1002`. Show PG 17 initialization creates four independent
@@ -541,15 +561,22 @@ fallback, privileged retry, or host policy change.
   must not pass. Check Redis UID/config ownership, failed initialization,
   timeout, cancellation and two concurrent runs.
   Keep the database-specific provisioning in fixtures/repository setup.
-- [ ] Before wiring product code, try D1 (tag **and** repository-digest
-  resolution after preload), D4/D5 (volume sharing, quota and effective
-  limits) with the actual Python SDK. Record pinned inputs, backend and
-  runner prerequisites, and only safe result details. Do not assume a
-  particular import method preserves `RepoDigests`.
-- [ ] Complete [D1–D6](#docker-engine-acceptance-matrix) with least authority.
-  Review what privileges the daemon itself needs and who can reach its API.
-  No host port, host socket, inherited registry config or generic privileged
-  exec option. If any row fails or isolation requires unacceptable privileges,
+- [ ] Before wiring product code, qualify the explicit supplied connection
+  inside an isolated Dagger test branch under the configured non-root UID/GID.
+  From a fresh supplier-owned store, record the preload method, platform and
+  pins. With the actual Python SDK, prove D1 (tag **and** local repository
+  digest), D4/D5 (volume sharing, quota and effective limits). Include the
+  missing-input local refusal described in Phase 6 as a prototype control;
+  it does not count as a positive run of this gate.
+- [ ] Complete [D1–D6](#docker-engine-acceptance-matrix) on supplied engines.
+  Prove the API is usable only inside the test boundary and inaccessible
+  before test and after revocation, with supplier-owned engine still alive.
+  Use two concurrent job leases: observe cross-job isolation; independently
+  confirm destruction of each engine **and writable store** by its supplier
+  after normal completion, test failure and cancellation. An API that no
+  longer answers, by itself, is not proof of store deletion. No shared host
+  socket, inherited registry config or generic privileged exec option.
+  If any row fails or isolation requires unacceptable privileges,
   **stop before product integration**, record the failed row and escalate
   backend/scope for review. Do not fall back to the host daemon, drop the row
   or pass an engine-less profile off as full client support. A partial release
@@ -644,9 +671,11 @@ CI/engine traces remain Phase 5 work. OCI feasibility remains blocked.
   resources owned by this invocation, including after partial startup,
   test failure and cancellation. Account for engine/session shutdown; don't
   rely solely on a successful command returning or mask the original failure.
-- [ ] Wire only the Phase 3 qualified backend. If the selected profile
-  requests an engine and setup/preload/readiness fails, fail the test gate:
-  no degraded run without `DOCKER_HOST`. Keep test-only bindings on the
+- [ ] Wire only the Phase 3 qualified supplied-engine transport. Require
+  the dedicated capability in preflight; reject missing input before Build.
+  If readiness or verification of the supplier's preloaded image fails,
+  fail the test gate: no degraded run without `DOCKER_HOST`, implicit pull
+  or framework-created replacement. Keep test-only bindings on the
   evaluated test branch in both provider modes. Repository-owned test
   checks may fail that single Rush invocation; core must not parse pytest
   output or hardcode suite names.
@@ -719,22 +748,49 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   gate in provider-off and live modes: no successful manifest export, no
   Package/publish/sign actions. A readiness failure alone does not test this
   case. Also prove a missing mandatory suite cannot pass.
+- [ ] **Local CLI prerequisite refusal (no disposable runner needed).** In
+  the alpha's local-checkout configuration, keep the ordinary ambient
+  `DOCKER_HOST` so the Dagger CLI can reach its own infrastructure. Select
+  an OCI test profile with otherwise valid inputs. Use the same candidate,
+  fixture, SHA and fresh export directory as the positive example below,
+  but **do not require, supply or auto-discover a test socket**:
+
+  ```sh
+  dagger -m "$MODULE" call build-and-package-deploy-targets \
+    --repo=. --ci-plan-file=ci/managed-plan.json --git-sha="$GIT_SHA" \
+    --allow-test-services=true --application-image-provider=off --dry-run=true \
+    export --path="$OUT/refused"
+  ```
+
+  Expect the fixed
+  prerequisite message, nonzero exit, no Rush install/Build/test, no PG/Redis
+  startup, no manifest/export/publish/sign. Assert the test adapter never
+  connects to any default socket (use a recording stub in adapter tests;
+  do not hand the actual shared socket to pytest). Repeat without an OCI
+  requirement: authorized PG/Redis-only still works, no opt-in/disjoint
+  selection retains legacy behavior. Repeat the refusal with otherwise
+  valid fixture live-provider inputs so provider validation cannot mask it.
 - [ ] Run the following from the clean **consumer fixture** on the pinned
   engine. `MODULE` is an absolute candidate checkout initially, then the
   exact remote module ref. The plan selects the 11 fixture roots; keep
   credentials and private exports outside the source tree. This proposed
   post-implementation invocation is for the reviewed synthetic checkout on
-  a trusted runner, not for untrusted PR commands:
+  a trusted runner, not for untrusted PR commands. The supplier must already
+  have provisioned and preloaded a job-owned engine, registered job-end
+  teardown and supplied its socket path to the invoker. This variable is
+  used by the example shell only; the module must not read it implicitly:
 
   ```sh
   set -eu
   : "${MODULE:?set candidate module path or immutable ref}"
+  : "${JOB_TEST_ENGINE_SOCKET:?supply the dedicated test socket for this job}"
   GIT_SHA="$(git rev-parse HEAD)"
   OUT="$(mktemp -d)"
   dagger -m "$MODULE" call validate-metadata-contract --repo=.
   dagger -m "$MODULE" call build-and-package-deploy-targets \
     --repo=. --ci-plan-file=ci/managed-plan.json --git-sha="$GIT_SHA" \
-    --allow-test-services=true --application-image-provider=off --dry-run=true \
+    --allow-test-services=true --test-engine-socket="$JOB_TEST_ENGINE_SOCKET" \
+    --application-image-provider=off --dry-run=true \
     export --path="$OUT/planned"
   ```
 
@@ -787,6 +843,9 @@ reasoning, fresh reviewer** for implementation/security sign-off.
   together. Explain shared URLs versus per-login DB permissions, and show
   how to check both sandbox suites actually ran with zero skips. Claim only
   engine operations and runner prerequisites proven in Phases 3 and 6.
+  Cover local CLI and CI supply/cleanup ownership, and show the expected
+  refusal on a local machine with only a shared engine. Do not prescribe
+  a VM, nested daemon or a CI vendor.
 - [ ] Check examples/schema/links using [documentation tests](../test/documentation-contract.test.ts),
   `npm run site:check`, `npm run site:build` and `npm run site:docusaurus:check`.
   Actually execute tutorial commands on the proposed candidate, including
