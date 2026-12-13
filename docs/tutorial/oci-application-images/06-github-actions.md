@@ -11,7 +11,7 @@ GitHub treats only a full 40-character commit SHA as an immutable action
 reference. The third-party actions below are pinned to reviewed full SHAs and
 retain a release-version comment for dependency updates. Enable Dependabot (or
 an equivalent reviewed updater) for those pins. Rush Delivery references remain
-`@v0.12.0` here so every example states the release contract being taught; a
+`@v0.13.0` here so every example states the release contract being taught; a
 strict production repository should resolve that reviewed release tag,
 verify it against the release record, and replace the tag with its full commit
 SHA before merging the workflow. This is required when the repository or
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Plan Rush Delivery
-        uses: BootstrapLaboratory/rush-delivery@v0.12.0
+        uses: BootstrapLaboratory/rush-delivery@v0.13.0
         with:
           git-sha: ${{ github.event.pull_request.head.sha }}
           event-name: workflow_call
@@ -105,7 +105,7 @@ jobs:
       contents: write
     steps:
       - name: Publish and deploy verified OCI image
-        uses: BootstrapLaboratory/rush-delivery@v0.12.0
+        uses: BootstrapLaboratory/rush-delivery@v0.13.0
         with:
           git-sha: ${{ github.sha }}
           event-name: workflow_call
@@ -159,7 +159,7 @@ repository guard was not trusted; that is expected on PRs and forks.
 
 The composite Action does not expose `package-deploy-targets` or
 `build-and-package-deploy-targets` as `entrypoint` values. A split-stage job must
-install the pinned Dagger CLI, then invoke the `v0.12.0` module directly. This
+install the pinned Dagger CLI, then invoke the `v0.13.0` module directly. This
 complete job publishes and exports the package directory without running
 Deploy:
 
@@ -181,6 +181,9 @@ jobs:
     environment: production
     permissions:
       contents: read
+    env:
+      DAGGER_LEAVE_OLD_ENGINE: 'true'
+      DAGGER_ENGINE: image+docker://registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0?container=rd-beta32-package-${{ github.run_id }}-${{ github.run_attempt }}&volume=rd-beta32-package-${{ github.run_id }}-${{ github.run_attempt }}-state&cleanup=false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -189,7 +192,7 @@ jobs:
       - name: Install Dagger CLI
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: v1.0.0-beta.32
 
       - name: Build, publish, and export package bundle
         shell: bash
@@ -214,7 +217,7 @@ jobs:
           } > "${DEPLOY_ENV_FILE}"
 
           dagger \
-            -m github.com/BootstrapLaboratory/rush-delivery@v0.12.0 \
+            -m github.com/BootstrapLaboratory/rush-delivery@v0.13.0 \
             call build-and-package-deploy-targets \
             --repo=. \
             --ci-plan-file=ci/oci-plan.json \

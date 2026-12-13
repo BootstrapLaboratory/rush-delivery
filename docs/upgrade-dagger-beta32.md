@@ -1,6 +1,6 @@
 # Evaluating Dagger beta.32 from Rush Delivery v0.12.0
 
-This is an opt-in **candidate**, not a released upgrade. Keep production on Rush Delivery `v0.12.0` and Dagger CLI/engine `v0.21.12` until the release gates pass. The reason to evaluate beta is concrete: its Unix socket forwarding can deliver both the bytes and the end-of-stream that an attached Docker SDK exec needs. Migrating the runtime does **not** add disposable services to the public Build API.
+This is the runtime in the [v0.13.0 candidate](upgrade-v0.13.0.md). Keep production on Rush Delivery `v0.12.0` and Dagger CLI/engine `v0.21.12` until the release gates pass. The new transport delivers both the bytes and the end-of-stream that an attached Docker SDK exec needs. Changing the runtime does not activate a test profile.
 
 ## What changes for a consumer?
 

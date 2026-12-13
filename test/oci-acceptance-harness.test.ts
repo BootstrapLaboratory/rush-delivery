@@ -1647,7 +1647,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.12.0",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.13.0",
       externalParameters: { package_target: "control-plane-api" },
       resolvedDependencies: [
         {
@@ -1658,7 +1658,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.12.0",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.13.0",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },

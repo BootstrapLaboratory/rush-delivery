@@ -15,6 +15,12 @@ items:
   - title: Private Test Diagnostics (Candidate)
     source: ../docs/private-test-diagnostics.md
     slug: private-test-diagnostics
+  - title: Managed Test Services
+    source: ../docs/managed-test-services.md
+    slug: managed-test-services
+  - title: Upgrade To v0.13.0
+    source: ../docs/upgrade-v0.13.0.md
+    slug: upgrade-v0-13-0
   - title: Workflow Guide
     source: ../docs/workflows.md
     slug: workflows
@@ -100,6 +106,9 @@ quickStartItems:
     description: Test unpushed changes from a local working tree.
 
 tutorialItems:
+  - title: Run Managed Rush Tests With Services
+    source: ../docs/tutorial/managed-test-services.md
+    slug: tutorial/managed-test-services
   - title: Tutorial
     source: ../docs/tutorial/README.md
     slug: tutorial

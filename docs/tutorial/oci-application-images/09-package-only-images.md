@@ -12,21 +12,21 @@ to unprivileged Rush execution. That setting applies to Rush commands for the
 whole repository; it changes neither package-only selection nor the runtime
 `USER` in the worker's Dockerfile.
 
-The following pins are for the released v0.12.0 example. Use the launcher
+The following pins are for the released v0.13.0 example. Use the launcher
 from the same checkout. To test the candidate runtime, follow the
 [beta canary guide](../dagger-beta32-locks.md) on its isolated engine.
 
 ## Create the mixed example
 
-Start with Git, Bash, Node 24, `tar`, `jq` and Dagger CLI/engine v0.21.12.
-From a clean checkout of the Rush Delivery source at v0.12.0,
+Start with Git, Bash, Node 24, `tar`, `jq` and the [pinned CLI/engine pair](../dagger-beta32-locks.md#1-select-the-candidate-pair).
+From a clean checkout of the Rush Delivery source at v0.13.0,
 run the following. The maintained overlay uses the real example and its
 frozen Rush lockfile; it does not change the managed plan.
 
 ```bash
 set -euo pipefail
 SOURCE_CHECKOUT="$(pwd -P)"
-export MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
+export MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.13.0
 LAB="$(mktemp -d)"
 mkdir "$LAB/consumer"
 git -C "$SOURCE_CHECKOUT" archive HEAD:examples/oci-application-image-rush-repo |
@@ -68,7 +68,7 @@ outside the mesh is still an error. The overlay's Package definition is
 equivalent to this minimal declaration (its scanner ignore file is optional):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/package-target.schema.json
 name: matrix-worker
 delivery: package_only
 artifact:
@@ -120,7 +120,7 @@ project-owned namespace, signing key and private `deploy.env`. First use a
 disposable package in a registry you administer. Commit the public provider
 coordinates in the consumer repo and set `SOURCE_URL` to its real
 credential-free URL. Use the [versioned installer](../../local-copy-source-imports.md#install-the-versioned-launcher)
-and set `LAUNCHER` to the absolute path of the checksummed v0.12.0 executable.
+and set `LAUNCHER` to the absolute path of the checksummed v0.13.0 executable.
 
 Run this in a trusted CI job or on a workstation with xtrace **off**. Do not
 make the job callable from untrusted PRs or pass provider secrets as plain
@@ -183,8 +183,8 @@ REFERENCE="$(jq -er --arg sha "$GIT_SHA" '
 # Use the trusted public key from configuration, not a key beside the bundle.
 cosign verify --new-bundle-format=false --insecure-ignore-tlog \
   --key "$OCI_SECRET_DIR/cosign.pub" "$REFERENCE"
-BUILDER='https://github.com/BootstrapLaboratory/rush-delivery@v0.12.0'
-BUILD_TYPE='https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.12.0'
+BUILDER='https://github.com/BootstrapLaboratory/rush-delivery@v0.13.0'
+BUILD_TYPE='https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.13.0'
 for kind in spdxjson slsaprovenance1; do
   cosign verify-attestation --new-bundle-format=false --insecure-ignore-tlog \
     --key "$OCI_SECRET_DIR/cosign.pub" --type "$kind" "$REFERENCE" |

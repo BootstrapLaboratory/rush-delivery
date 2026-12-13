@@ -10,11 +10,11 @@ For editor integration in external projects, prefer exact versioned schema
 URLs. For example:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/deploy-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/deploy-target.schema.json
 ```
 
 The root `https://bootstraplaboratory.github.io/rush-delivery/schemas/` URLs
-track the current release. Exact paths such as `/schemas/v0.12.0/...` are the
+track the current release. Exact paths such as `/schemas/v0.13.0/...` are the
 stable contract for projects pinned to that Rush Delivery version.
 
 ## Package Release
@@ -32,7 +32,7 @@ source of truth for package selection, version changes, changelogs, and
 publishable package rules.
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/npm-release.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/npm-release.schema.json
 
 kind: npm
 
@@ -271,7 +271,7 @@ inside that context, a relative image name, one explicit `platform`, and a
 scanner policy:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/package-target.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/package-target.schema.json
 name: control-plane-api
 
 artifact:
@@ -302,7 +302,7 @@ Illustrative provider metadata (replace the example registry and namespace with
 an accepted registry recipe):
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/application-image-providers.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/application-image-providers.schema.json
 providers:
   release:
     kind: oci_registry
@@ -406,7 +406,7 @@ both IDs are positive integers. Unknown fields and generic commands are
 rejected. Absence preserves the default Rush toolchain spec and cache identity.
 
 Schema:
-[`../schemas/v0.12.0/rush-toolchain.schema.json`](../schemas/v0.12.0/rush-toolchain.schema.json)
+[`../schemas/v0.13.0/rush-toolchain.schema.json`](../schemas/v0.13.0/rush-toolchain.schema.json)
 
 Use the [project-owned toolchain guide](rush-toolchain.md) and
 [mixed Node/Python tutorial](tutorial/15-mixed-node-python-toolchain.md) rather
@@ -427,3 +427,9 @@ The `providers` section declares optional storage adapters.
 
 Schema:
 [`../schemas/rush-cache-providers.schema.json`](../schemas/rush-cache-providers.schema.json)
+
+## Managed Rush test services
+
+[`.dagger/test-services/rush.yaml`](../schemas/v0.13.0/rush-test-services.schema.json)
+is optional. It selects a profile by managed plan roots, not Rush's dependency
+closure. See the [operator guide](managed-test-services.md) before granting it.

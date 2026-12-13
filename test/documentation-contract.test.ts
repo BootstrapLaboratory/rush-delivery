@@ -37,9 +37,29 @@ import { createHash } from "node:crypto";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDirectory, "..");
-const currentRelease = "v0.12.0";
-const previousRelease = "v0.11.0";
+const currentRelease = "v0.13.0";
+const previousRelease = "v0.12.0";
 const daggerVersion = "v1.0.0-beta.32";
+
+test("managed test guides exercise the shipped fixture, versioned schema and actual combined call", async () => {
+  const tutorial = await readRepoFile("docs/tutorial/managed-test-services.md");
+  const guide = await readRepoFile("docs/managed-test-services.md");
+  const yaml = parseYaml(await readRepoFile("test/fixtures/managed-test-services/rush.yaml"));
+  const check = new Ajv2020({ strictRequired: false }).compile(JSON.parse(await readRepoFile(
+    `schemas/${currentRelease}/rush-test-services.schema.json`,
+  )));
+  assert.ok(check(yaml), formatSchemaErrors(check.errors));
+  const fences = extractMarkdownFences(tutorial);
+  assert.ok(fences.some(({ body }) => body.includes('run-managed-test-acceptance.mjs --test-engine-socket "$TEST_ENGINE_SOCKET" matrix')));
+  const call = fences.find(({body}) => body.includes("call build-and-package-deploy-targets"));
+  for (const flag of ["--allow-test-services=true", "--test-engine-socket=", "--dry-run=true", "--application-image-provider=off", "--git-sha="])
+    assert.ok(call?.body.includes(flag), flag);
+  assert.ok(guide.includes("No test engine socket was supplied."));
+  for (const name of ["init-pg.sh", "start-cache.sh", "probe-cache.sh"])
+    assert.ok(guide.includes("managed-test-services/" + name));
+  const script = await readRepoFile("test/scripts/run-managed-test-acceptance.mjs");
+  assert.ok(!script.includes("RD_PHASE6_DEBUG"), "private receipts must not be replayed via debug mode");
+});
 
 type MarkdownFence = {
   body: string;
@@ -421,8 +441,8 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   const archivedVersions = JSON.parse(
     await readRepoFile("docs-versions/versions.json"),
   ) as string[];
-  assert.deepEqual(archivedVersions.slice(0, 3), [currentRelease, previousRelease, "v0.10.2"]);
-  assert.match(docusaurusConfig, /label: "Unreleased \(beta\.32 candidate\)"/u);
+  assert.deepEqual(archivedVersions.slice(0, 3), [previousRelease, "v0.11.0", "v0.10.2"]);
+  assert.match(docusaurusConfig, /label: currentDocsVersion/u);
   assert.deepEqual(
     extractStringArrayConstant(docusaurusConfig, "archivedDocsVersions"),
     archivedVersions,
@@ -451,11 +471,11 @@ test("current release, Dagger, schema, provenance, and tool pins agree", async (
   );
   assert.match(
     packageImageSource,
-    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.12\.0/u,
+    /https:\/\/bootstraplaboratory\.github\.io\/rush-delivery\/build-types\/oci-image\/v0\.13\.0/u,
   );
   assert.match(
     packageImageSource,
-    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.12\.0/u,
+    /https:\/\/github\.com\/BootstrapLaboratory\/rush-delivery@v0\.13\.0/u,
   );
 
   const cosignSource = await readRepoFile("src/application-images/cosign.ts");
@@ -602,7 +622,7 @@ test("the documented run_as configurations, probe and packaging command match th
   const digest = createHash("sha256")
     .update(await readRepoFile("github-action/rush-delivery-local"))
     .digest("hex");
-  assert.ok([currentRelease, "unreleased"].includes(manifest.bundled));
+  assert.equal(manifest.bundled, currentRelease);
   assert.equal(manifest.sha256[manifest.bundled], digest);
   for (const doc of [
     "docs/local-copy-source-imports.md",

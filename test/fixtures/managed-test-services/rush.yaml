@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/rush-test-services.schema.json
 version: rush-delivery-test-services/v1
 profiles:
   managed-integration:

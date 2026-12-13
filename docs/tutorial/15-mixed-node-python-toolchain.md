@@ -6,15 +6,15 @@ This tutorial uses the public mixed repository: the package-only Rush project
 `matrix-worker` and its dependency `identity-lib` run a Python ownership check;
 `control-plane-api` stays managed and is not selected.
 
-Use an ordinary user on a machine that can run Dagger CLI and engine
-`v0.21.12`. The tutorial runs Python **inside** the Rush container; it needs
+Use an ordinary user with CLI `v1.0.0-beta.32` and engine
+`v1.0.0-beta.32+1a5c6d85`. The tutorial runs Python **inside** the Rush container; it needs
 network access for public dependencies and tool downloads, but no host Python,
 registry credentials or signing keys. Use your already configured engine
 access; do not change the CI runner's user or socket permissions for this feature.
 
 ## 1. Run the Complete Public Example
 
-From the Rush Delivery source checkout at the supported tag `v0.12.0`, run
+From the Rush Delivery source checkout at the supported tag `v0.13.0`, run
 the following. To evaluate the beta candidate, first follow its
 [separate engine and lock tutorial](dagger-beta32-locks.md).
 
@@ -38,7 +38,7 @@ download tuples**. Change `version` to v2 and add `run_as`. The example
 uses the same `uv` download as the v1 toolchain:
 
 ```yaml
-# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/rush-toolchain.schema.json
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/rush-toolchain.schema.json
 version: rush-delivery-rush-toolchain/v2
 base_image: node:24-bookworm-slim@sha256:65932751ed4073ed02f5c04e494e4b2572a891b7dbea0568a863dc80341bf848
 platform: linux/amd64
@@ -116,7 +116,7 @@ ignored files. For everyday local runs from existing working trees, prefer the
 
 ```sh
 set -eu
-MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
+MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.13.0
 GIT_SHA="$(git rev-parse HEAD)"
 OUT="$(mktemp -d)"
 

@@ -3,6 +3,8 @@
 For production, select v0.12.0. This branch also contains an unreleased
 [Dagger beta.32 upgrade guide](upgrade-dagger-beta32.md) and a
 [credential-free lock tutorial](tutorial/dagger-beta32-locks.md).
+For the v0.13.0 candidate, read the [upgrade guide](upgrade-v0.13.0.md),
+then try the [managed test services tutorial](tutorial/managed-test-services.md).
 
 Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
@@ -20,6 +22,7 @@ extension surface for validation, packaging, deployment, caches, and toolchains.
 - [Workflow guide](workflows.md): local and CI workflow shapes.
 - [Metadata contracts](metadata.md): files under `.dagger/` that define target
   behavior.
+- [Managed test services](managed-test-services.md): grant fixture URLs and an optional Docker API only to selected Rush tests.
 - [Provider adapters](providers.md): source, registry, cache, and CI-provider
   boundaries.
 - [Bounded local-copy imports](local-copy-source-imports.md): exclude disposable
@@ -64,7 +67,7 @@ contract. These docs explain intent and usage; schemas define file shape.
 Published schemas are available from the documentation site:
 
 - `https://bootstraplaboratory.github.io/rush-delivery/schemas/<schema>.schema.json`
-- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.12.0/<schema>.schema.json`
+- `https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/<schema>.schema.json`
 
 Use exact versioned schema URLs in project metadata editor hints so older
 projects keep the schema contract they were written against. The root
