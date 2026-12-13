@@ -5,7 +5,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD bash -lc 'true'
 
-ARG DAGGER_VERSION=0.21.12
+ARG DAGGER_VERSION=1.0.0-beta.32
 
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update \
@@ -15,6 +15,7 @@ RUN apt-get update \
       curl \
       git \
       gpg \
+      sudo \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -52,7 +53,10 @@ RUN install -d -m 0755 /usr/local/share/devcontainer \
  && chmod 0644 /usr/local/share/devcontainer/bashrc \
  && rm -f /tmp/bashrc_additions.sh
 
+RUN test "$(id -u node):$(id -g node)" = "1000:1000" \
+ && printf '%s\n' 'node ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/99-rush-delivery-node \
+ && chmod 0440 /etc/sudoers.d/99-rush-delivery-node \
+ && visudo -c
+
 WORKDIR /workspace
-# trunk-ignore(hadolint/DL3002)
-# trunk-ignore(checkov/CKV_DOCKER_8)
-USER root
+USER node

@@ -1,5 +1,6 @@
 # AGENTS.md
 
+- Create local development, review and qualification worktrees under `/home/node/worktrees/<name>` in the devcontainer, never under `/tmp` or inside `/workspace`. Keep the main checkout at `/workspace`. See [Local Git worktrees](.devcontainer/README.md#local-git-worktrees).
 - if you do not find files referenced in this document, then STOP processing and write error message about it
 - Read `.ai/rules/BashModules.md` only when working on bash modules, shell scripts, or shell-based project layout.
 - Do not load specialized docs unless the task touches that area.

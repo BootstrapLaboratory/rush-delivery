@@ -2,6 +2,8 @@
 set -euo pipefail
 
 dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${dir}/lib/candidate-engine.sh"
+rd_require_candidate
 root="$(cd -- "${dir}/../.." && pwd -P)"
 sha="$(git -C "${root}" rev-parse HEAD)"
 if [[ $# == 1 && $1 == --local ]]; then

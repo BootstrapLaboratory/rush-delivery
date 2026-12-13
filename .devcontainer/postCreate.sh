@@ -50,6 +50,11 @@ ln -sfn "${MANAGED_BASHRC}" "${USER_BASHRC}"
 
 if [[ -f "${REPO_DIR}/package.json" ]]; then
 	cd "${REPO_DIR}"
+	# Native SDK and dispatch are versioned source inputs to the frozen install.
+	# Bootstrap must not provision an ambient engine or silently regenerate them.
+	for input in dagger-module.toml dagger.toml entrypoint/main.dang __dagger.dispatch.ts clients/loader.gen.ts clients/dagger/{client.gen.ts,core.js,core.d.ts,telemetry.ts,index.ts,package.json}; do
+		[[ -s ${input} ]] || { printf 'Missing tracked module input: %s. Restore the checkout or run test/scripts/regenerate-module.sh on the candidate engine.\n' "${input}" >&2; exit 1; }
+	done
 
 	if [[ -f yarn.lock ]]; then
 		if ! command -v yarn >/dev/null 2>&1; then
@@ -66,11 +71,5 @@ if [[ -f "${REPO_DIR}/package.json" ]]; then
 		npm ci
 	else
 		npm install
-	fi
-
-	if [[ -f dagger.json ]] && [[ ! -f sdk/index.ts ]] && command -v dagger >/dev/null 2>&1; then
-		if ! dagger develop; then
-			echo "Dagger SDK generation failed; run 'dagger develop' after the container runtime is available." >&2
-		fi
 	fi
 fi

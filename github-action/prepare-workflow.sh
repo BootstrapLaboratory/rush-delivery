@@ -184,6 +184,11 @@ entrypoint="${INPUT_ENTRYPOINT:-workflow}"
 repo_input="${INPUT_REPO-}"
 source_mode="${INPUT_SOURCE_MODE:-git}"
 cli_workdir="${INPUT_WORKDIR:-.}"
+# Resolve legacy and bounded imports to the same explicit source used to
+# select the consumer lock. A missing optional Directory is not that source.
+if [[ ${source_mode} == local_copy && -z ${repo_input} ]]; then
+	repo_input="${GITHUB_WORKSPACE:-.}"
+fi
 import_roots=()
 add_import_root() {
 	local physical
@@ -325,7 +330,7 @@ source_import_policy="${INPUT_SOURCE_IMPORT_POLICY:-bounded}"
 source_import_ignore_file="${INPUT_SOURCE_IMPORT_IGNORE_FILE:-.dagger/source-import.ignore}"
 source_repository_url="${INPUT_SOURCE_REPOSITORY_URL-}"
 source_ref="${INPUT_SOURCE_REF:-${GITHUB_REF-}}"
-source_auth_token_env="${INPUT_SOURCE_AUTH_TOKEN_ENV:-GITHUB_TOKEN}"
+source_auth_token_env="${INPUT_SOURCE_AUTH_TOKEN_ENV-GITHUB_TOKEN}"
 source_auth_username="${INPUT_SOURCE_AUTH_USERNAME-}"
 host_workspace_dir="${INPUT_HOST_WORKSPACE_DIR:-${GITHUB_WORKSPACE-}}"
 if [[ -v INPUT_DOCKER_SOCKET ]]; then
@@ -501,10 +506,12 @@ render_invocation() {
 
 if [[ ${entrypoint} == workflow && (-n ${INPUT_EXTRA_ARGS-} || (${application_image_provider} != off && ${dry_run} =~ ^(0|[Ff]|false|False|FALSE)$)) ]]; then
 	probe_args="$(render_invocation dagger-selection workflow-needs-scan-evidence "${args[@]:1}")"
+	printf '%s\0' workflow-needs-scan-evidence "${args[@]:1}" >"${action_temp}/selection.argv"
 	write_output probe-args "${probe_args}"
 	args+=(--require-scan-evidence=true)
 fi
 call_args="$(render_invocation dagger-shell "${args[@]}")"
+printf '%s\0' "${args[@]}" >"${action_temp}/delivery.argv"
 
 write_output module "${module}"
 write_output verb "${dagger_verb}"

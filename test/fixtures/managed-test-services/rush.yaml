@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://bootstraplaboratory.github.io/rush-delivery/schemas/v0.13.0/rush-test-services.schema.json
+version: rush-delivery-test-services/v1
+profiles:
+  managed-integration:
+    when_any_managed_root: [control-plane, execution-plane]
+    platform: linux/amd64
+    bootstrap_passwords: [pg-admin]
+    generate_passwords: [control, execution, tracker, repository, redis-app]
+    services:
+      pg:
+        image: docker.io/library/postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        port: 5432
+        secret_env: {POSTGRES_PASSWORD: pg-admin, CONTROL_PW: control, EXECUTION_PW: execution, TRACKER_PW: tracker, REPOSITORY_PW: repository}
+        files:
+          - {source: init-pg.sh, mount: /docker-entrypoint-initdb.d/10-apps.sh}
+        ready: {argv: [pg_isready, -h, '127.0.0.1', -U, postgres], timeout_seconds: 60}
+      cache:
+        image: docker.io/library/redis:7-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        port: 6379
+        secret_env: {REDISCLI_AUTH: redis-app}
+        files:
+          - {source: start-cache.sh, mount: /fixture/start-cache.sh}
+          - {source: probe-cache.sh, mount: /fixture/probe-cache.sh}
+        command: [/bin/sh, /fixture/start-cache.sh]
+        ready: {argv: [/bin/sh, /fixture/probe-cache.sh], stdout_equals: PONG, timeout_seconds: 30}
+    test_urls:
+      CONTROL_PLANE_TEST_DATABASE_URL: {service: pg, scheme: postgresql, user: control, password: control, path: control}
+      DATABASE_URL: {service: pg, scheme: postgresql, user: execution, password: execution, path: execution}
+      GITLAB_TRACKER_ADAPTER_DATABASE_URL: {service: pg, scheme: postgresql, user: tracker, password: tracker, path: tracker}
+      GITLAB_REPOSITORY_ADAPTER_DATABASE_URL: {service: pg, scheme: postgresql, user: repository, password: repository, path: repository}
+      CONTROL_PLANE_TEST_REDIS_URL: {service: cache, scheme: redis, password: redis-app, path: '15'}
+    docker_engine:
+      preload:
+        - tag: alpine:3.16.3
+          source: docker.io/library/alpine:3.16.3@sha256:b95359c2505145f16c6aa384f9cc74eeff78eb36d308ca4fd902eeeb0a0b161b

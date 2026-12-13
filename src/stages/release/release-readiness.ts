@@ -23,7 +23,7 @@ export async function runReleaseReadinessValidation(
   logSection("Release readiness");
 
   const changeVerifyStep = buildRushChangeVerifyStep(definition);
-  console.log(
+  console.error(
     `[release-readiness] Rush command: ${changeVerifyStep.args.slice(1).join(" ")}`,
   );
 

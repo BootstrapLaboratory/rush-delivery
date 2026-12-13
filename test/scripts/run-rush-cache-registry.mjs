@@ -1,4 +1,4 @@
-// Local qualification only: temporary, authenticated registry on the default
+// Local qualification only: temporary, authenticated registry on the explicit
 // pinned engine's loopback. Nothing is exposed on a host port or sent to GHCR.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -9,7 +9,39 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const engine = "dagger-engine-v0.21.12";
+assert.equal(
+  process.env.DAGGER_LEAVE_OLD_ENGINE,
+  "true",
+  "Protect other engines",
+);
+assert.ok(
+  [
+    "_EXPERIMENTAL_DAGGER_RUNNER_HOST",
+    "DAGGER_SESSION_PORT",
+    "DAGGER_SESSION_TOKEN",
+  ].every((key) => !Object.hasOwn(process.env, key)),
+  "Unexpected inherited session or legacy runner override",
+);
+const endpoint = /^container\+docker:\/\/(rd-beta32-[A-Za-z0-9-]+)$/.exec(
+  process.env.DAGGER_ENGINE ?? "",
+);
+assert.ok(
+  endpoint,
+  "Select a job-owned beta.32 engine before running the cache fixture",
+);
+const engine = endpoint[1];
+assert.equal(
+  execFileSync("docker", ["inspect", "--format", "{{.Config.Image}}", engine], {
+    encoding: "utf8",
+  }).trim(),
+  "registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0",
+);
+assert.equal(
+  execFileSync("dagger", ["-M", "--silent", "-c", "version"], {
+    encoding: "utf8",
+  }).trim(),
+  "v1.0.0-beta.32+1a5c6d85",
+);
 const image = "registry:2.8.3";
 const id = randomBytes(10).toString("hex");
 const scratch = mkdtempSync(path.join(tmpdir(), "rd-uid-cache-"));
@@ -21,6 +53,9 @@ const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 120000 }).trim();
 let container;
 try {
+  // Keep incidental toolchain/inspection pins outside the framework lock.
+  // Reuse ONE workspace: fresh workspaces per step would mask stale pins.
+  execFileSync("git", ["init", "-q", scratch]);
   const hash = execFileSync(
     "perl",
     [
@@ -54,7 +89,6 @@ try {
   docker("start", container);
   const env = {
     ...process.env,
-    _EXPERIMENTAL_DAGGER_RUNNER_HOST: "docker-container://" + engine,
     RD_CACHE_FIXTURE_ADDRESS: address,
     RD_CACHE_FIXTURE_NAMESPACE: "fixture/" + id,
     RD_CACHE_FIXTURE_TOKEN: password,
@@ -63,6 +97,9 @@ try {
     execFileSync(
       "dagger",
       [
+        "-W",
+        scratch,
+        "-M",
         "--silent",
         "run",
         "node",

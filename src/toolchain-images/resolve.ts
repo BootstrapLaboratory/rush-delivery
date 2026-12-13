@@ -138,14 +138,14 @@ async function resolveGithubToolchainImage(
 
   try {
     await authenticatedContainer.from(reference.reference).sync();
-    console.log(`[toolchain-images] using ${reference.reference}`);
+    console.error(`[toolchain-images] using ${reference.reference}`);
   } catch (error) {
     if (!isMissingToolchainImageError(error, reference)) {
       throw error;
     }
 
     const publish = shouldPublishToolchainImage(options.policy);
-    console.log(
+    console.error(
       `[toolchain-images] building ${reference.reference}${publish ? "" : " locally"}`,
     );
 
@@ -163,7 +163,7 @@ async function resolveGithubToolchainImage(
         reference.reference,
       );
 
-      console.log(`[toolchain-images] published ${publishedReference}`);
+      console.error(`[toolchain-images] published ${publishedReference}`);
     }
 
     return {

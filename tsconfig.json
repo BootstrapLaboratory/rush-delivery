@@ -7,12 +7,9 @@
     "noEmit": true,
     "experimentalDecorators": true,
     "strict": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
-    "types": ["node"],
-    "paths": {
-      "@dagger.io/dagger": ["./sdk/index.ts"],
-      "@dagger.io/dagger/telemetry": ["./sdk/telemetry.ts"]
-    }
+    "types": ["node"]
   },
-  "exclude": ["website", "website-docusaurus"]
+  "exclude": ["website", "website-docusaurus", "__dagger.dispatch.ts"]
 }

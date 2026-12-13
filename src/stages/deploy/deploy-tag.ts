@@ -163,7 +163,7 @@ export async function updateDeployTagWithGithubApi(
     "X-GitHub-Api-Version": "2022-11-28",
   };
 
-  console.log(`[deploy-release] update deploy tag ${tagName} -> ${gitSha}`);
+  console.error(`[deploy-release] update deploy tag ${tagName} -> ${gitSha}`);
 
   const updateResponse = await fetch(requests.update.url, {
     body: requests.update.body,

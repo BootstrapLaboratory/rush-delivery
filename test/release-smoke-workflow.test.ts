@@ -11,7 +11,7 @@ const workflowPath = path.join(
   "../.github/workflows/release-smoke.yml",
 );
 
-test("release smoke takes an exact ref/commit and covers v0.12.0 consumer paths", async () => {
+test("release smoke takes an exact ref/commit and covers v0.13.0 consumer paths", async () => {
   const source = await readFile(workflowPath, "utf8");
   const workflow = parseYaml(source) as {
     env: Record<string, string>;
@@ -45,7 +45,7 @@ test("release smoke takes an exact ref/commit and covers v0.12.0 consumer paths"
     RELEASE_SMOKE_VERIFY_ASSET: "${{ inputs.verify_release_asset }}",
   });
 
-  assert.match(source, /target_ref:[\s\S]+default: v0\.12\.0/u);
+  assert.match(source, /target_ref:[\s\S]+default: v0\.13\.0/u);
   assert.match(source, /expected_commit:[\s\S]+required: true/u);
   assert.match(
     source,
@@ -82,6 +82,16 @@ test("release smoke takes an exact ref/commit and covers v0.12.0 consumer paths"
   assert.match(source, /application-image-provider: off/u);
   assert.match(source, /--application-image-provider=off/u);
   assert.match(source, /run-rush-toolchain-engine\.sh --consumer release/u);
+  const gate = parseYaml(source).jobs["managed-test-services"];
+  assert.equal(gate["runs-on"], "ubuntu-24.04");
+  assert.equal(gate.steps[0].with["persist-credentials"], false);
+  const run = gate.steps.at(-1);
+  assert.equal(run.env.RD_PHASE6_MODULE, "github.com/BootstrapLaboratory/rush-delivery@${{ inputs.expected_commit }}");
+  assert.ok(run.run.includes('test "$GITHUB_SHA" = "$RELEASE_SMOKE_EXPECTED_SHA"'));
+  assert.ok(run.run.includes("--test-engine-socket /var/run/docker.sock smoke"));
+  const pin = parseYaml(await readFile(path.join(testDirectory, "fixtures/managed-test-services/rush.yaml"), "utf8"))
+    .profiles["managed-integration"].docker_engine.preload[0].source.split("@")[1];
+  assert.ok(gate.steps.some((step: {run?: string}) => step.run?.includes("alpine@" + pin)));
   assert.match(source, /docker-socket: ""/u);
   assert.match(source, /target\.artifactReference !== undefined/u);
 

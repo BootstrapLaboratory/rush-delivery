@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 const [moduleDir, fixture, sha] = process.argv.slice(2);
 const target = "control-plane-api";
 const runtime = path.join(fixture, ".dagger/runtime");
@@ -42,6 +43,13 @@ writeFileSync(
   }`,
     ),
 );
+// beta.32 uses a generated dispatch table and entrypoint. A new decorated
+// method alone is not callable. Regenerate only the disposable module, with
+// the same pinned SDK and bounded input policy as the production module.
+execFileSync("bash", [
+  fileURLToPath(new URL("./regenerate-module.sh", import.meta.url)),
+  "--write", moduleDir,
+], { stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 });
 function call(args) {
   try {
     return execFileSync(

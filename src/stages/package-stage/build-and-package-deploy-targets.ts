@@ -2,6 +2,7 @@ import { Directory, File, type Socket } from "@dagger.io/dagger";
 
 import { activateApplicationImageProvider } from "../../application-images/activation.ts";
 import { parseCiPlan } from "../../ci-plan/parse-ci-plan.ts";
+import type { Gate } from "../../test-services/execute.ts";
 import { buildSelectedTargets } from "../build-stage/build-deploy-targets.ts";
 import { logSection } from "../../logging/sections.ts";
 import { parseOptionalEnvFile } from "../../workflow/env.ts";
@@ -71,19 +72,26 @@ export async function buildAndPackageDeployTargets(
   sourceRepositoryUrl: string = "",
   applicationImageProvider: string = "off",
   scanEvidenceSocket?: Socket,
+  testGate?: Gate,
 ): Promise<Directory> {
   logSection("Build and package deploy targets");
 
   const ciPlan = parseCiPlan(await ciPlanFile.contents());
-  return buildAndPackageSelectedTargets(repo, ciPlan.deploy_targets, {
-    artifactPrefix,
-    deployEnvFile,
-    dryRun,
-    gitSha,
-    sourceRepositoryUrl,
-    applicationImageProvider,
-    scanEvidenceSocket,
-  });
+  return buildAndPackageSelectedTargets(
+    repo,
+    ciPlan.deploy_targets,
+    {
+      artifactPrefix,
+      deployEnvFile,
+      dryRun,
+      gitSha,
+      sourceRepositoryUrl,
+      applicationImageProvider,
+      scanEvidenceSocket,
+    },
+    undefined,
+    testGate,
+  );
 }
 
 async function buildAndPackageSelectedTargets(
@@ -91,6 +99,7 @@ async function buildAndPackageSelectedTargets(
   targets: string[],
   options: SelectedPackageOptions,
   packageOnlyTargets?: ReadonlySet<string>,
+  testGate?: Gate,
 ): Promise<Directory> {
   const { artifactPrefix, deployEnvFile, dryRun, applicationImageProvider } =
     options;
@@ -116,6 +125,7 @@ async function buildAndPackageSelectedTargets(
     {
       hostEnv,
       packageTargets,
+      testGate,
       protectedApplicationImageCredentials:
         applicationImageProviderActivation?.protectedCredentials,
     },

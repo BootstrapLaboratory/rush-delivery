@@ -1,0 +1,52 @@
+name: Prepare disposable beta lock qualification runner
+description: Install the pinned Linux CLI, start a named engine, and identify the reproducible public fixture commits.
+outputs:
+  complete:
+    value: ${{ steps.fixture.outputs.complete }}
+    description: Full positive consumer commit
+  drift:
+    value: ${{ steps.fixture.outputs.drift }}
+    description: Full negative consumer commit
+  lock-hash:
+    value: ${{ steps.fixture.outputs.lock-hash }}
+    description: Expected initial lock bytes
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 24.15.0
+        package-manager-cache: false
+    - shell: bash
+      run: |
+        set -euo pipefail
+        test "$(id -u)" -gt 0
+        [[ $FRAMEWORK_SHA =~ ^[0-9a-f]{40}$ ]]
+        if [[ $GITHUB_REPOSITORY == BootstrapLaboratory/rush-delivery && $GITHUB_EVENT_NAME == workflow_dispatch ]]; then test "$FRAMEWORK_SHA" = "$GITHUB_SHA"; fi
+        test "$(git -C framework rev-parse HEAD)" = "$FRAMEWORK_SHA"
+        bin="$(mktemp -d "$RUNNER_TEMP/rd-lock-cli.XXXXXXXX")"
+        curl --fail --silent --show-error --location --retry 3 https://dl.dagger.io/dagger/releases/1.0.0-beta.32/dagger_v1.0.0-beta.32_linux_amd64.tar.gz -o "$bin/cli.tgz"
+        printf '%s  %s\n' ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021 "$bin/cli.tgz" | sha256sum --check
+        tar -xzf "$bin/cli.tgz" -C "$bin" dagger
+        echo "$bin" >>"$GITHUB_PATH"
+        echo "DAGGER_ENGINE=container+docker://rd-beta32-${GITHUB_JOB}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >>"$GITHUB_ENV"
+    - name: Check that the Action accepts the preinstalled beta CLI
+      shell: bash
+      env:
+        RD_VERSION: v1.0.0-beta.32
+      run: |
+        set -euo pipefail
+        # A successful reuse must not install a second CLI or update PATH.
+        GITHUB_PATH=/dev/full bash framework/github-action/setup-cli.sh
+    - shell: bash
+      run: bash framework/test/scripts/ci-candidate-engine.sh
+    - id: fixture
+      shell: bash
+      run: |
+        set -euo pipefail
+        fixture="$RUNNER_TEMP/expected-lock-consumer"
+        bash framework/test/scripts/prepare-hosted-lock-fixture.sh "$fixture"
+        printf 'complete=%s\ndrift=%s\nlock-hash=%s\n' "$(git -C "$fixture" rev-parse rd-lock-fixture-complete)" "$(git -C "$fixture" rev-parse rd-lock-fixture-drift)" "$(sha256sum "$fixture/dagger.lock" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+        # The Git-source Action cannot accidentally discover a consumer checkout.
+        # The local-copy job alone keeps its separately located synthetic source.
+        if [[ $GITHUB_JOB != local ]]; then find "$fixture" -depth -delete; fi

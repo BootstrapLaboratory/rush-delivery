@@ -4,10 +4,14 @@ When consuming this module from CI, prefer Git source mode so Dagger clones the
 Rush repository internally:
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.13.0
 ```
 
 ## `workflow`
+
+For service-backed managed tests use the separate
+[`build-and-package-deploy-targets` invocation](managed-test-services.md).
+The composed workflow and the composite Action do not activate test profiles.
 
 The main release composition. It resolves source, validates metadata, detects
 deploy targets, selects explicit package release targets, builds, packages, and
@@ -202,6 +206,11 @@ Runs build and package as separate logical stages, then exports the final
 packaged workspace once.
 
 Use it when a split workflow needs build and package together but deploy later.
+
+This is the only method that can activate a [managed test profile](managed-test-services.md).
+The caller supplies `--allow-test-services=true` and, for an OCI profile,
+`--test-engine-socket`. The independent `--test-diagnostics-socket` is optional;
+see [private test diagnostics](private-test-diagnostics.md) for setup and retention.
 
 ```sh
 dagger -m "$RUSH_DELIVERY_MODULE" call build-and-package-deploy-targets \

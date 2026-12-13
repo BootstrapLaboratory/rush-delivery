@@ -347,7 +347,7 @@ test("standalone automatic recovery fails closed and never reruns a workflow", a
     return { proc, calls };
   }
   for (const policy of ["bounded", "legacy"]) {
-    const verb = policy === "bounded" ? "shell" : "call";
+    const verb = policy === "bounded" ? "-m" : "call";
     await t.test(policy, () => {
       for (const [decision, status] of [
         ["private-sentinel\n", 0],

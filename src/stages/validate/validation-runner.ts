@@ -173,7 +173,7 @@ async function loadValidationMetadataTargets(
     const metadataPath = validationTargetDefinitionPath(target);
 
     if (!(await repo.exists(metadataPath))) {
-      console.log(`[validate] ${target}: no validation metadata`);
+      console.error(`[validate] ${target}: no validation metadata`);
       continue;
     }
 
@@ -194,7 +194,7 @@ async function runValidationTarget(
   let nextContainer = container;
 
   for (const step of target.steps) {
-    console.log(`[validate] ${target.name}: ${step.kind} step: ${step.name}`);
+    console.error(`[validate] ${target.name}: ${step.kind} step: ${step.name}`);
 
     if (step.kind === "command") {
       nextContainer = runCommandStep(

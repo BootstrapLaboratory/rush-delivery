@@ -2,6 +2,9 @@
 # yarn lockfile v1
 
 
+"@dagger.io/dagger@file:./clients/dagger":
+  version "0.0.0"
+
 "@types/node@24.0.0":
   version "24.0.0"
   resolved "https://registry.yarnpkg.com/@types/node/-/node-24.0.0.tgz#14a278ce74dd33993f2c4e5dd614760728c0fba8"

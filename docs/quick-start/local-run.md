@@ -1,12 +1,14 @@
 # Local Runs
 
+For v0.13.0 use the [pinned CLI/engine pair and consumer lock](../upgrade-v0.13.0.md).
+
 For local testing, pass the working tree explicitly. This keeps unpushed edits
 available to Dagger and avoids relying on a remote Git ref that does not contain
 your latest changes.
 
 ```sh
 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.12.0 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.13.0 \
   --repo=. \
   -- \
   workflow \
@@ -29,7 +31,7 @@ For local PR-style validation only:
 
 ```sh
 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.12.0 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.13.0 \
   --repo=. \
   -- \
   validate \
@@ -41,7 +43,7 @@ For a local package-release dry-run:
 
 ```sh
 ./rush-delivery-local \
-  --module=github.com/BootstrapLaboratory/rush-delivery@v0.12.0 \
+  --module=github.com/BootstrapLaboratory/rush-delivery@v0.13.0 \
   --repo=. \
   -- \
   release-packages \

@@ -13,10 +13,13 @@ import {
   withBuildEnvironment,
 } from "./build-env.ts";
 import { buildRushLifecycleSteps } from "../../rush/rush-command-plan.ts";
+import { executeGate, type Gate } from "../../test-services/execute.ts";
+import { assertTestProjectionBoundary } from "../../test-services/profile.ts";
 
 const WORKDIR = "/workspace";
 
 export type BuildDeployTargetsOptions = {
+  testGate?: Gate;
   hostEnv?: Record<string, string>;
   packageTargets?: PreparedPackageTarget[];
   protectedApplicationImageCredentials?: ProtectedApplicationImageCredential[];
@@ -53,11 +56,11 @@ export async function buildSelectedTargets(
   logSection("Rush build");
 
   if (targets.length === 0) {
-    console.log("[build] no deploy targets selected");
+    console.error("[build] no deploy targets selected");
     return repo;
   }
 
-  console.log(`[build] Rush targets: ${targets.join(", ")}`);
+  console.error(`[build] Rush targets: ${targets.join(", ")}`);
 
   const buildEnvironmentOptions = {
     dryRun,
@@ -66,6 +69,24 @@ export async function buildSelectedTargets(
     requirePackageTargets: true,
     stage: "build",
   };
+  const gate = options.testGate;
+  if (gate) {
+    const unavailable = new Set(
+      options.protectedApplicationImageCredentials?.map((c) => c.name),
+    );
+    for (const {
+      definition: { build },
+    } of options.packageTargets ?? []) {
+      for (const name of [
+        ...build.pass_env,
+        ...Object.keys(build.map_env),
+        ...Object.values(build.map_env),
+        ...Object.keys(build.dry_run_defaults),
+      ])
+        unavailable.add(name);
+    }
+    assertTestProjectionBoundary(gate.profile, unavailable);
+  }
   const buildEnv = options.packageTargets
     ? resolvePackageBuildEnvironmentFromDefinitions(
         options.packageTargets,
@@ -79,20 +100,32 @@ export async function buildSelectedTargets(
         buildEnvironmentOptions,
       );
   if (Object.keys(buildEnv).length > 0) {
-    console.log(
+    console.error(
       `[build] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
     );
   }
-
   const prepared = await prepareRushContainer(repo);
   await assertRushHomeProjection(repo, prepared, buildEnv);
-  let container = withBuildEnvironment(
-    installRush(prepared).withEnvVariable("FAILURE_MODE", "deploy"),
-    buildEnv,
+  const installed = installRush(prepared).withEnvVariable(
+    "FAILURE_MODE",
+    "deploy",
   );
+  let container = withBuildEnvironment(installed, buildEnv);
 
   for (const { command, args } of buildRushLifecycleSteps(targets)) {
-    console.log(`[build] Rush command: ${args[1]}`);
+    console.error(`[build] Rush command: ${args[1]}`);
+    if (gate && args[1] === "test") {
+      const pre = await container.sync();
+      // Reconstruct from the installed toolchain environment, never a flattened
+      // caller environment; only the evaluated post-lint filesystem crosses.
+      await executeGate(
+        repo,
+        installed.withRootfs(pre.rootfs()),
+        { command, args },
+        gate,
+      );
+      continue;
+    }
     container = container.withExec([command, ...args], {
       expand: false,
     });

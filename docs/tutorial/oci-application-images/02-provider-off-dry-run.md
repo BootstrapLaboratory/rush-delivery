@@ -6,7 +6,7 @@ without publishing an image.
 ## Prerequisites
 
 - Complete [Build And Scan Target](01-build-and-scan-target.md).
-- Dagger CLI/engine `v0.21.12` must be running.
+- Use the [pinned CLI/engine pair](../dagger-beta32-locks.md#1-select-the-candidate-pair).
 - Do not create an OCI env file or export any `RD_OCI_*` credentials yet.
 
 Use the exact synthetic full SHA below for this dry-run exercise. It is valid
@@ -15,7 +15,7 @@ shape-wise but is deliberately not a production source identity.
 ```bash
 set -euo pipefail
 
-export RUSH_DELIVERY_MODULE="github.com/BootstrapLaboratory/rush-delivery@v0.12.0"
+export RUSH_DELIVERY_MODULE="github.com/BootstrapLaboratory/rush-delivery@v0.13.0"
 export TUTORIAL_DRY_SHA="0123456789abcdef0123456789abcdef01234567"
 test "${#TUTORIAL_DRY_SHA}" -eq 40
 ```

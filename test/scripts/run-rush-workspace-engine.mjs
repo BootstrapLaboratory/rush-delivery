@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { requireCandidateHost } from "./lib/candidate-host.mjs";
+
+requireCandidateHost();
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const mode = process.argv[2];
 const validation = mode === "validation-home-conflict";

@@ -3,11 +3,27 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    user: root
+    user: node
+    # This profile already targets a Linux rootless Podman socket.
+    # Map its owner to the image's node account; do not chown the host checkout.
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    init: true
+    pids_limit: 8192
     volumes:
       - ..:/workspace:rw,Z
+      - node-home:/home/node
+      - type: bind
+        source: ${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR on the Podman host}/podman
+        target: /run/host-user-runtime/podman
+        read_only: true
+        bind:
+          create_host_path: false
     security_opt:
       - label=disable
     environment:
       DOCKER_HOST: unix:///run/host-user-runtime/podman/podman.sock
     command: sleep infinity
+
+volumes:
+  node-home:
+    name: rush-delivery-dev-node-home

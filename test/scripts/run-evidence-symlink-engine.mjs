@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { connect } from "../../sdk/core.js";
+import { connect } from "../../clients/dagger/core.js";
 import { APPLICATION_IMAGE_CREDENTIAL_CAPABILITY_PATH } from "../../src/application-images/credential-capability.ts";
 import { COSIGN_PREFLIGHT_BUSYBOX_IMAGE } from "../../src/application-images/cosign-plan.ts";
 import {

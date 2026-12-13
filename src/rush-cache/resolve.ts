@@ -100,10 +100,13 @@ async function resolveGithubRushInstallCache(
   try {
     const cacheContainer = authenticatedContainer.from(
       plan.reference.reference,
+      // This is a writable install cache. A new job must see the latest
+      // archive published to the same tag, not a previous workspace pin.
+      { noLock: true },
     );
 
     await cacheContainer.sync();
-    console.log(`[rush-cache] using ${plan.reference.reference}`);
+    console.error(`[rush-cache] using ${plan.reference.reference}`);
 
     return {
       cacheHit: true,
@@ -123,7 +126,7 @@ async function resolveGithubRushInstallCache(
       throw error;
     }
 
-    console.log(`[rush-cache] building ${plan.reference.reference}`);
+    console.error(`[rush-cache] building ${plan.reference.reference}`);
 
     return {
       cacheHit: false,
@@ -181,7 +184,7 @@ export async function publishResolvedRushInstallCache(
     resolution.reference.reference,
   );
 
-  console.log(`[rush-cache] published ${publishedReference}`);
+  console.error(`[rush-cache] published ${publishedReference}`);
 
   return publishedReference;
 }

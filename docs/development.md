@@ -5,10 +5,13 @@ setup lives in the [Quick Start](quick-start/github-actions.md).
 
 ## Local Checks
 
-Run the Dagger self-check before changing metadata, schemas, or module source:
+For the beta candidate, start with the [isolated runner setup](tutorial/dagger-beta32-locks.md).
+Use its private CLI path, named engine and separate volume. Export
+`DAGGER_LEAVE_OLD_ENGINE=true` before **any** beta invocation. Do not replace
+the global CLI in a shared devcontainer. From the candidate checkout run:
 
 ```sh
-dagger call self-check
+npm run self-check:clean
 ```
 
 Run the TypeScript and test suite from the repository root:
@@ -19,7 +22,8 @@ npm test
 ```
 
 For changes to Rush execution identity, use the same provider-off consumer
-smoke as PR CI. It uses Dagger CLI and engine `v0.21.12`, Node 24, and a
+smoke as PR CI. It uses CLI `v1.0.0-beta.32`, engine
+`v1.0.0-beta.32+1a5c6d85`, Node 24, and a
 disposable mixed repository. Python runs inside the Rush toolchain; you do not
 need host Python, a test account, or registry credentials.
 
@@ -29,7 +33,7 @@ bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke
 
 Use `--consumer local` for the extra identity and legacy controls. Use
 `--consumer git` for validation of an exact commit through a disposable Git
-server. The Git control uses the generated Dagger SDK in `sdk/` and the
+server. The Git control uses the tracked Dagger SDK in `clients/dagger/` and the
 installed project dependencies; the PR smoke needs neither on the host. These
 checks do not qualify publication, registry access or live deployment.
 
@@ -41,9 +45,9 @@ scratch image, and verifies the digest manifest and evidence:
 test/scripts/run-oci-acceptance.sh
 ```
 
-The acceptance script requires Dagger but no host Docker or Podman CLI, socket,
-or daemon. It creates temporary Cosign material and performs framework image
-build/publication through Dagger.
+The host provisions the named test engine with a Docker-compatible transport.
+Image publication runs through Dagger, without mounting that socket into
+project commands. Use a disposable registry and job-scoped credentials.
 The Package implementation pins Syft 1.50.0, Grype 0.116.1, and Cosign 3.1.2 by
 immutable image digest. Update each version and digest together, then rerun the
 unit, Dagger self-check, and live acceptance paths. Cosign `3.1.2` also pins the
@@ -53,10 +57,8 @@ independent three-way verification, full tagged/untagged cleanup, and exact live
 registry acceptance; never update only the version/digest and assume compatible
 artifact semantics.
 
-The pinned Dagger `v0.21.12` engine requires `Container.withExec` stdout
-redirection to resolve to a writable regular file in the container filesystem.
-It rejects `redirectStdout: "/dev/null"` before starting the command with
-`Error: open redirect stdout file: cannot resolve path "/dev/null"`. Keep the
+For portable `Container.withExec` stdout redirection, use writable regular
+files in the container filesystem. Keep the
 six registry Cosign commands on their distinct
 `/tmp/rush-delivery-cosign-*.stdout` sinks. Those files exist only in the
 ephemeral Cosign container and are neither exported nor retained as release
@@ -112,10 +114,10 @@ docs. When adding or renaming public docs pages, update both:
 Schemas under [`../schemas`](../schemas) are copied into the static site during
 website builds and are published under `/rush-delivery/schemas/`. Exact release
 schemas also live under versioned subdirectories such as
-`/rush-delivery/schemas/v0.12.0/`.
+`/rush-delivery/schemas/v0.13.0/`.
 
 When releasing a version that changes schema behavior, create a new versioned
-schema snapshot such as `schemas/v0.12.0`, keep earlier directories immutable,
+schema snapshot such as `schemas/v0.13.0`, keep earlier directories immutable,
 and update the root schemas to the current release shape.
 
 ## Versioned Docusaurus Docs
@@ -161,6 +163,11 @@ release.
 
 ## Qualifying OCI readback and startup
 
+For changes to the Action's lock handoff, run the
+[exact-SHA protected and ordinary Action smoke](../test/fixtures/hosted-lock/README.md)
+as a separate gate. A passing module test or release-smoke alone does not
+exercise the dependent jobs. See the [protected operator profile](../verify-lock/README.md).
+
 Before spending hosted runner time, run `npm run test:oci-preparation` from
 the release checkout. This builds the canonical fixture with real Syft and
 Grype, applies the Package policy, and stops before registry publication.
@@ -185,7 +192,7 @@ a registry readback: identical layers can accompany different config/history
 and therefore a different signed subject. Mutation commands are never retried.
 
 Dispatch release smoke from the ref being qualified, not from a newer
-workflow against an older tag. The v0.12.0 smoke checks both package-only
+workflow against an older tag. The v0.13.0 smoke checks both package-only
 behavior and the non-root consumer against the exact remote module. Dispatch
 the workflow on the candidate ref with `target_ref` and `expected_commit`
 set to its full commit SHA and `verify_release_asset=false`. After tagging

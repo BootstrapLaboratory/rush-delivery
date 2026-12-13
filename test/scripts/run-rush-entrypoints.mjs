@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fixture, root, managed } from "./lib/rush-entrypoint-fixture.mjs";
 
+import { requireCandidateHost } from "./lib/candidate-host.mjs";
+
+requireCandidateHost();
 const f = fixture();
 const read = (p) => fs.readFileSync(path.join(f.repo, p), "utf8");
 const probe = (options) => f.write("probe.json", JSON.stringify(options));

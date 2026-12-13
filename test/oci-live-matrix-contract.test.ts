@@ -54,6 +54,38 @@ const realFaultHookPath = path.join(
 );
 const gitSha = "0123456789abcdef0123456789abcdef01234567";
 
+// Hermetic fake CLI: no credentials or real Dagger session may reach a stub.
+function stubRunnerEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return {
+    PATH: env.PATH,
+    HOME: env.HOME,
+    TMPDIR: env.TMPDIR,
+    DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+    DAGGER_LEAVE_OLD_ENGINE: "true",
+  };
+}
+
+test("matrix stubs never inherit an active Dagger session or release token", () => {
+  const clean = stubRunnerEnv({
+    PATH: "/bin",
+    DAGGER_SESSION_TOKEN: "synthetic",
+    DAGGER_SESSION_PORT: "1234",
+    _EXPERIMENTAL_DAGGER_RUNNER_HOST: "stale",
+    GITHUB_TOKEN: "synthetic",
+  });
+  assert.equal(clean.PATH, "/bin");
+  for (const key of [
+    "DAGGER_SESSION_TOKEN",
+    "DAGGER_SESSION_PORT",
+    "_EXPERIMENTAL_DAGGER_RUNNER_HOST",
+    "GITHUB_TOKEN",
+  ]) {
+    assert.equal(clean[key], undefined);
+  }
+});
+
 async function runBash(
   source: string,
   args: string[] = [],
@@ -192,7 +224,7 @@ test("v0.8.1 deterministic runner executes every local control-flow gate", async
     const { stdout } = await execFileAsync(runnerPath, {
       encoding: "utf8",
       env: {
-        ...process.env,
+        ...stubRunnerEnv(),
         PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
       },
       timeout: 120_000,
@@ -867,7 +899,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
         {
           encoding: "utf8",
           env: {
-            ...process.env,
+            ...stubRunnerEnv(),
             OCI_V081_MATRIX_CLEANUP_HOOK: cleanupHook,
             OCI_V081_MATRIX_CANDIDATE_SHA: gitSha,
             OCI_V081_MATRIX_DEPLOY_ENV_FILE: deployEnvFile,
@@ -876,6 +908,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
             OCI_V081_MATRIX_INVENTORY_HOOK: inventoryHook,
             OCI_V081_MATRIX_REGISTRY: "registry.example",
             OCI_V081_MATRIX_REPOSITORY_PREFIX: "matrix/synthetic",
+
             PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
           },
           timeout: 120_000,
@@ -1005,7 +1038,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
       {
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...stubRunnerEnv(),
           OCI_V081_MATRIX_CLEANUP_HOOK: cleanupHook,
           OCI_V081_MATRIX_CANDIDATE_SHA: gitSha,
           OCI_V081_MATRIX_DEPLOY_ENV_FILE: path.join(
@@ -1018,6 +1051,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
           OCI_V081_MATRIX_REGISTRY: "registry.example",
           OCI_V081_MATRIX_REPOSITORY_PREFIX: "matrix/synthetic",
           OCI_V081_MATRIX_STUB_UNEXPECTED_FAILURE: "true",
+
           PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
         },
         timeout: 120_000,
@@ -1073,7 +1107,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
       {
         encoding: "utf8",
         env: {
-          ...process.env,
+          ...stubRunnerEnv(),
           OCI_V081_MATRIX_CLEANUP_HOOK: cleanupHook,
           OCI_V081_MATRIX_CANDIDATE_SHA: gitSha,
           OCI_V081_MATRIX_DEPLOY_ENV_FILE: path.join(
@@ -1086,6 +1120,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
           OCI_V081_MATRIX_REGISTRY: "registry.example",
           OCI_V081_MATRIX_REPOSITORY_PREFIX: "matrix/synthetic",
           OCI_V081_MATRIX_STUB_LEAK_VALUE: token,
+
           PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
         },
         timeout: 120_000,
@@ -1134,7 +1169,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
         {
           encoding: "utf8",
           env: {
-            ...process.env,
+            ...stubRunnerEnv(),
             [leakCase.envName]: token,
             OCI_V081_MATRIX_CLEANUP_HOOK: cleanupHook,
             OCI_V081_MATRIX_CANDIDATE_SHA: gitSha,
@@ -1147,6 +1182,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
             OCI_V081_MATRIX_INVENTORY_HOOK: inventoryHook,
             OCI_V081_MATRIX_REGISTRY: "registry.example",
             OCI_V081_MATRIX_REPOSITORY_PREFIX: "matrix/synthetic",
+
             PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
           },
           timeout: 120_000,
@@ -1196,7 +1232,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
         {
           encoding: "utf8",
           env: {
-            ...process.env,
+            ...stubRunnerEnv(),
             OCI_V081_MATRIX_CANDIDATE_SHA: gitSha,
             OCI_V081_MATRIX_CLEANUP_HOOK: cleanupHook,
             OCI_V081_MATRIX_DEPLOY_ENV_FILE: path.join(
@@ -1209,6 +1245,7 @@ test("credential-gated runner executes every deferred scenario with unique clean
             OCI_V081_MATRIX_REGISTRY: "ghcr.io",
             OCI_V081_MATRIX_REPOSITORY_PREFIX:
               "bootstraplaboratory/rush-delivery-v081-acceptance",
+
             PATH: `${executableDirectory}:${process.env.PATH ?? ""}`,
             RUNNER_TEMP: temporaryRoot,
           },

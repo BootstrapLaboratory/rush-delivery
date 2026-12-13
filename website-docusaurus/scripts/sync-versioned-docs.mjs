@@ -14,6 +14,7 @@ const githubBlobBase =
   "https://github.com/BootstrapLaboratory/rush-delivery/blob";
 
 const publishedVersions = [
+  "v0.12.0",
   "v0.11.0",
   "v0.10.2",
   "v0.10.1",
@@ -280,6 +281,16 @@ async function writeVersionDocs(version) {
 }
 
 async function main() {
+  // Freeze one tag without deleting or rewriting any older snapshot.
+  if (process.argv.length > 2) {
+    const [option, version] = process.argv.slice(2);
+    if (process.argv.length !== 4 || option !== "--only" || !publishedVersions.includes(version)) {
+      throw new Error("Expected --only followed by a listed release tag");
+    }
+    await writeVersionDocs(version);
+    await writeFile(versionsJsonPath, `${JSON.stringify(publishedVersions, null, 2)}\n`);
+    return;
+  }
   await rm(versionedDocsDir, { force: true, recursive: true });
   await rm(versionedSidebarsDir, { force: true, recursive: true });
   await mkdir(versionedDocsDir, { recursive: true });

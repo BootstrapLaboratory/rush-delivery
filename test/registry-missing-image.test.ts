@@ -12,8 +12,10 @@ test("only absence of the requested tag permits a cold rebuild", () => {
   const base = `https://${image.registry}/v2/${image.imagePath}`;
   const tagged = `${base}/manifests/${image.tag}`;
   const wrapper = `failed to resolve image "${ref}" (platform: "linux/amd64"): `;
+  const trace = " [traceparent:0123456789abcdef0123456789abcdef-0123456789abcdef]";
   for (const diagnostic of [
     wrapper + ref + ": not found",
+    wrapper + ref + ": not found" + trace,
     `failed to resolve source metadata for ${ref}: ${ref}: not found`,
     wrapper + "MANIFEST_UNKNOWN",
     wrapper + `unexpected status from HEAD request to ${tagged}: 404 Not Found`,
@@ -40,6 +42,11 @@ test("only absence of the requested tag permits a cold rebuild", () => {
     "failed to fetch layer: manifest unknown",
     "fixtures/other:v1: not found",
     `denied: ${ref}: not found`,
+    ref + ": not found [traceparent:invalid]",
+    ref + ": not found" + trace + " (unauthorized)",
+    "failed to fetch anonymous token: 404 Not Found" + trace,
+    `GET ${base}/blobs/sha256:0123: 404 Not Found` + trace,
+    "other/repo:tag: not found" + trace,
   ]) {
     assert.equal(
       isMissingRegistryImage(Error(wrapper + diagnostic), image),

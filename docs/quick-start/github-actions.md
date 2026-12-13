@@ -1,5 +1,8 @@
 # GitHub Actions
 
+For the v0.13.0 runtime change, first review the [upgrade and rollback guide](../upgrade-v0.13.0.md).
+The Action does not expose the managed combined method; use the [direct CLI tutorial](../tutorial/managed-test-services.md) for test-only services.
+
 Rush Delivery is a Dagger module for Rush-based release workflows. It owns the
 release path from source acquisition through detect, validate, build, package,
 and deploy while keeping project-specific behavior in metadata.
@@ -33,7 +36,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.12.0
+      - uses: BootstrapLaboratory/rush-delivery@v0.13.0
         with:
           entrypoint: validate
           toolchain-image-provider: github
@@ -69,7 +72,7 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Rush Delivery
-        uses: BootstrapLaboratory/rush-delivery@v0.12.0
+        uses: BootstrapLaboratory/rush-delivery@v0.13.0
         with:
           dry-run: "false"
           force-targets-json: ${{ inputs.force_targets_json || '[]' }}
@@ -132,7 +135,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: BootstrapLaboratory/rush-delivery@v0.12.0
+      - uses: BootstrapLaboratory/rush-delivery@v0.13.0
         with:
           entrypoint: release-packages
           dry-run: "false"

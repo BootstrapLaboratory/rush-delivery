@@ -428,14 +428,17 @@ test("the v0.10.2 and v0.11.0 schemas stay immutable", async () => {
     .filter((entry) => entry.endsWith(".schema.json"))
     .sort();
 
-  assert.deepEqual(snapshotNames, rootNames);
+  const releasedNames = rootNames.filter(
+    (name) => name !== "rush-test-services.schema.json",
+  );
+  assert.deepEqual(snapshotNames, releasedNames);
   assert.deepEqual(
     (await readdir(path.join(repoRoot, "schemas/v0.11.0"))).sort(),
-    rootNames,
+    releasedNames,
   );
   const sum = createHash("sha256");
   const v011Sum = createHash("sha256");
-  for (const schemaName of rootNames) {
+  for (const schemaName of releasedNames) {
     const rootSchema = await readFile(
       path.join(repoRoot, "schemas", schemaName),
       "utf8",
@@ -481,25 +484,36 @@ test("the v0.10.2 and v0.11.0 schemas stay immutable", async () => {
   );
 });
 
-test("the complete v0.12.0 schema snapshot matches the root contract except for its IDs", async () => {
+test("the v0.12.0 schema snapshot retains its released filenames and bytes", async () => {
+  const dir = "schemas/v0.12.0";
+  const sum = createHash("sha256");
+  for (const name of (await readdir(path.join(repoRoot, dir))).sort()) {
+    const file = dir + "/" + name;
+    const hash = createHash("sha256").update(await readFile(path.join(repoRoot, file))).digest("hex");
+    sum.update(hash + "  " + file + "\n");
+  }
+  assert.equal(sum.digest("hex"), "f9f527d28f7ec0702a67b3e31a27fb6d81624171f10837d891aa62e76a7a3be0");
+});
+
+test("the complete v0.13.0 schema snapshot matches the root contract except for its IDs", async () => {
   const entries = (await readdir(path.join(repoRoot, "schemas")))
     .filter((n) => n.endsWith(".schema.json"))
     .sort();
   assert.deepEqual(
-    (await readdir(path.join(repoRoot, "schemas/v0.12.0"))).sort(),
+    (await readdir(path.join(repoRoot, "schemas/v0.13.0"))).sort(),
     entries,
   );
   for (const name of entries) {
     const root = await readFile(path.join(repoRoot, "schemas", name), "utf8");
     const copy = await readFile(
-      path.join(repoRoot, "schemas/v0.12.0", name),
+      path.join(repoRoot, "schemas/v0.13.0", name),
       "utf8",
     );
     const rootId = JSON.parse(root).$id as string;
     assert.ok(rootId.endsWith("/schemas/" + name));
     assert.equal(
       copy,
-      root.replace(rootId, rootId.replace("/schemas/", "/schemas/v0.12.0/")),
+      root.replace(rootId, rootId.replace("/schemas/", "/schemas/v0.13.0/")),
     );
   }
 });

@@ -791,6 +791,8 @@ test("OCI acceptance runner preserves a controlled diagnostic on early failure",
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: sentinel,
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "6",
@@ -812,6 +814,8 @@ test("OCI acceptance runner preserves a controlled diagnostic on early failure",
     const incompatibleRuntime = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: sentinel,
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
@@ -850,6 +854,8 @@ test("OCI acceptance reports temp cleanup failure and cannot turn it into succes
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         GITHUB_TOKEN: "temp-cleanup-sentinel",
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "6",
@@ -914,6 +920,8 @@ test("OCI acceptance resets setup diagnostics after successful key generation", 
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diagnosticPath,
         OCI_ACCEPTANCE_PROBE_ATTEMPTS: "1",
         OCI_ACCEPTANCE_REGISTRY: "registry.example",
@@ -1013,6 +1021,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const result = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         GITHUB_TOKEN: ambientGitHubToken,
         OCI_ACCEPTANCE_CLEANUP_HOOK: cleanupHook,
@@ -1059,6 +1069,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const afterBoundary = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_PUBLICATION_BOUNDARY: "true",
         GITHUB_TOKEN: ambientGitHubToken,
@@ -1090,6 +1102,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const imageFinalization = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_IMAGE_FINALIZATION: "true",
         GITHUB_TOKEN: ambientGitHubToken,
@@ -1117,6 +1131,8 @@ test("explicit-registry runner never forwards an ambient GitHub token to cleanup
     const protectedOutput = spawnSync("bash", [acceptanceScriptPath], {
       encoding: "utf8",
       env: {
+        DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+        DAGGER_LEAVE_OLD_ENGINE: "true",
         CLEANUP_RECORD: cleanupRecord,
         FAKE_PROTECTED_OUTPUT: "explicit-registry-token",
         GITHUB_TOKEN: ambientGitHubToken,
@@ -1439,21 +1455,21 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
 
   assert.equal(
     source.match(
-      /dagger --progress=logs call build-and-package-deploy-targets/g,
+      /dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --progress=logs call build-and-package-deploy-targets/g,
     )?.length,
     1,
   );
   assert.equal(
-    source.match(/dagger --silent call --json deploy-release/g)?.length,
+    source.match(/dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call --json deploy-release/g)?.length,
     1,
   );
   assert.match(
     source,
-    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger --progress=logs call build-and-package-deploy-targets/,
+    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --progress=logs call build-and-package-deploy-targets/,
   );
   assert.doesNotMatch(
     source,
-    /dagger --silent call build-and-package-deploy-targets/,
+    /dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call build-and-package-deploy-targets/,
   );
   assert.match(daggerSecuritySource, /dagger --progress=logs -c/);
   assert.match(daggerSecuritySource, /dagger --silent -c/);
@@ -1467,7 +1483,7 @@ test("OCI acceptance never retries mutating calls and independently verifies sig
   );
   assert.match(
     source,
-    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger --silent call --json deploy-release/,
+    /oci_acceptance_run_with_timeout[\s\S]{0,500}dagger -m "\$\{OCI_ACCEPTANCE_REPO_ROOT\}" --silent call --json deploy-release/,
   );
   assert.match(
     source,
@@ -1631,7 +1647,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
   const provenance = `${JSON.stringify({
     buildDefinition: {
       buildType:
-        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.12.0",
+        "https://bootstraplaboratory.github.io/rush-delivery/build-types/oci-image/v0.13.0",
       externalParameters: { package_target: "control-plane-api" },
       resolvedDependencies: [
         {
@@ -1642,7 +1658,7 @@ test("OCI acceptance verifier enforces the bundle, image, and Deploy contracts w
     },
     runDetails: {
       builder: {
-        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.12.0",
+        id: "https://github.com/BootstrapLaboratory/rush-delivery@v0.13.0",
       },
       metadata: { invocationId: `control-plane-api:${gitSha}:${imageDigest}` },
     },

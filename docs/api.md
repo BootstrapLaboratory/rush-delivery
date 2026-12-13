@@ -5,7 +5,7 @@ Rush repository internally. For a checked-out worktree, use the versioned
 `rush-delivery-local` launcher so exclusions apply before source transfer.
 
 ```sh
-RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
+RUSH_DELIVERY_MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.13.0
 ```
 
 GitHub Actions can use the root action wrapper instead of assembling the raw
@@ -207,3 +207,9 @@ For OCI adoption, follow the
 then use the [production guide](oci-application-images.md),
 [registry recipes](oci-registry-recipes.md), and
 [troubleshooting guide](oci-application-image-troubleshooting.md).
+
+## Managed test capabilities
+
+Only `build-and-package-deploy-targets` accepts `--allow-test-services`,
+`--test-engine-socket` and `--test-diagnostics-socket`. The two sockets
+are independent grants. See [selection, scope and failure behavior](managed-test-services.md).

@@ -36,6 +36,8 @@ import {
 } from "./metadata/dagger-metadata-contract.ts";
 import { formatMetadataContractValidationResult } from "./metadata/metadata-contract.ts";
 import { LocalSource } from "./local-source/local-source.ts";
+import { selectProfile, type Profile } from "./test-services/profile.ts";
+import { parseCiPlan } from "./ci-plan/parse-ci-plan.ts";
 
 /**
  * Repeatable release workflows for Rush monorepos.
@@ -169,8 +171,32 @@ export class RushDelivery {
     sourceRepositoryUrl: string = "",
     applicationImageProvider: string = "off",
     scanEvidenceSocket?: Socket,
+    allowTestServices: boolean = false,
+    testEngineSocket?: Socket,
+    testDiagnosticsSocket?: Socket,
   ): Promise<Directory> {
-    await assertManagedCiPlan(repo, ciPlanFile);
+    let profiles: Record<string, Profile> | undefined;
+    await assertManagedCiPlan(repo, ciPlanFile, (value) => {
+      profiles = value;
+    });
+    const profile = selectProfile(
+      profiles,
+      parseCiPlan(await ciPlanFile.contents()).deploy_targets,
+      allowTestServices,
+      !!testEngineSocket,
+    );
+    if (profile && testDiagnosticsSocket) {
+      const sink = await testDiagnosticsSocket.id();
+      if (
+        (profile.docker_engine &&
+          testEngineSocket &&
+          (await testEngineSocket.id()) === sink) ||
+        (scanEvidenceSocket && (await scanEvidenceSocket.id()) === sink)
+      )
+        throw new Error(
+          "Private test diagnostics require a separate operator socket.",
+        );
+    }
 
     return buildAndPackageDeployTargets(
       repo,
@@ -182,6 +208,13 @@ export class RushDelivery {
       sourceRepositoryUrl,
       applicationImageProvider,
       scanEvidenceSocket,
+      profile
+        ? {
+            profile,
+            socket: profile.docker_engine ? testEngineSocket : undefined,
+            diagnostics: testDiagnosticsSocket,
+          }
+        : undefined,
     );
   }
 

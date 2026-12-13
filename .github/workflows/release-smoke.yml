@@ -7,7 +7,7 @@ on:
       target_ref:
         description: Released tag or immutable ref to verify.
         required: true
-        default: v0.12.0
+        default: v0.13.0
         type: string
       expected_commit:
         description: Expected full peeled commit SHA for target_ref.
@@ -40,9 +40,30 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.15.0
+      - id: runtime
+        name: Select runtime for the exact release source
+        shell: bash
+        run: &select_runtime |
+          set -euo pipefail
+          root=release-source
+          [[ -d release-source/.git ]] || root=.
+          test "$(git -C "$root" rev-parse HEAD)" = "$RELEASE_SMOKE_EXPECTED_SHA"
+          case "$(sed -n 's/^ARG DAGGER_VERSION=//p' "$root/.devcontainer/Dockerfile")" in
+            0.21.12) version=v0.21.12 ;;
+            1.0.0-beta.32)
+              version=v1.0.0-beta.32
+              echo "DAGGER_ENGINE=container+docker://rd-beta32-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+              echo 'DAGGER_LEAVE_OLD_ENGINE=true' >> "$GITHUB_ENV"
+              ;;
+            *) echo 'Unqualified release-smoke runtime.' >&2; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: ${{ steps.runtime.outputs.version }}
+      - name: Provision isolated candidate
+        if: ${{ steps.runtime.outputs.version == 'v1.0.0-beta.32' }}
+        run: bash test/scripts/ci-candidate-engine.sh
       - name: Verify the remote package-only handoff and managed Deploy refusal
         run: bash test/scripts/run-package-only-release-smoke.sh
       - name: Verify unprivileged Rush execution against the exact remote module
@@ -57,9 +78,15 @@ jobs:
         with:
           ref: ${{ env.RELEASE_SMOKE_REF }}
           path: release-source
+      - id: runtime
+        shell: bash
+        run: *select_runtime
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
-          version: v0.21.12
+          version: ${{ steps.runtime.outputs.version }}
+      - name: Provision isolated candidate
+        if: ${{ steps.runtime.outputs.version == 'v1.0.0-beta.32' }}
+        run: bash release-source/test/scripts/ci-candidate-engine.sh
       - id: fixture
         working-directory: release-source
         run: |
@@ -123,6 +150,45 @@ jobs:
           [[ ${FIXTURE_ROOT} =~ ^/tmp/rd-grype-test\.[A-Za-z0-9]{8}$ && -O ${FIXTURE_ROOT} && ! -L ${FIXTURE_ROOT} ]]
           find "${FIXTURE_ROOT}" -depth -delete
 
+  managed-test-services:
+    name: ${{ inputs.target_ref }} / remote managed test services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_SMOKE_REF }}
+          persist-credentials: false
+      - id: runtime
+        shell: bash
+        run: *select_runtime
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.15.0
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: ${{ steps.runtime.outputs.version }}
+      - name: Provision job-owned Dagger engine
+        run: bash test/scripts/ci-candidate-engine.sh
+      - run: yarn install --frozen-lockfile
+      - name: Preload immutable test image in this disposable runner's Docker store
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=docker.io/library/alpine@sha256:b95359c2505145f16c6aa384f9cc74eeff78eb36d308ca4fd902eeeb0a0b161b
+          docker pull --platform=linux/amd64 "$ref"
+          docker tag "$ref" alpine:3.16.3
+      - name: Verify explicit socket refusal and eleven planned artifacts
+        shell: bash
+        env:
+          RD_PHASE6_MODULE: github.com/BootstrapLaboratory/rush-delivery@${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SMOKE_EXPECTED_SHA"
+          test "$GITHUB_SHA" = "$RELEASE_SMOKE_EXPECTED_SHA"
+          # Only trusted synthetic code on a fresh hosted VM; no release identity.
+          node test/scripts/run-managed-test-acceptance.mjs --test-engine-socket /var/run/docker.sock smoke
+
   released-consumer-smoke:
     name: ${{ inputs.target_ref }} / ${{ matrix.surface }} / ${{ matrix.scenario }}
     runs-on: ubuntu-latest
@@ -145,6 +211,15 @@ jobs:
           ref: ${{ env.RELEASE_SMOKE_REF }}
           path: release-source
 
+      - id: runtime
+        shell: bash
+        run: *select_runtime
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: ${{ steps.runtime.outputs.version }}
+      - name: Provision isolated candidate
+        if: ${{ steps.runtime.outputs.version == 'v1.0.0-beta.32' }}
+        run: bash release-source/test/scripts/ci-candidate-engine.sh
       - id: consumer
         name: Prepare isolated consumer repository
         env:
@@ -250,12 +325,6 @@ jobs:
           result_file="$(mktemp)"
           printf '%s' "${RESULT}" >"${result_file}"
           node release-source/test/scripts/verify-oci-v081-acceptance-matrix.mjs filesystem-deploy "${result_file}" false
-
-      - name: Install pinned Dagger CLI for module surfaces
-        if: ${{ contains(matrix.surface, 'module') || contains(matrix.surface, 'launcher') }}
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: v0.21.12
 
       - name: Exercise released remote module legacy path
         if: ${{ matrix.surface == 'remote-module-legacy' }}
