@@ -68,9 +68,12 @@ class MemoryMetadataRepository implements MetadataContractRepository {
   }
 
   async entries(relativePath: string): Promise<string[]> {
-    const prefix = relativePath.endsWith("/")
-      ? relativePath
-      : `${relativePath}/`;
+    const prefix =
+      relativePath === "."
+        ? ""
+        : relativePath.endsWith("/")
+          ? relativePath
+          : `${relativePath}/`;
     const entries = new Set<string>();
 
     for (const filePath of Object.keys(this.files)) {
@@ -729,9 +732,21 @@ test("explicit metadata validation rejects an OCI Dockerfile outside its context
   );
 });
 
+test("full validation refuses invalid unused test metadata without leaking its contents", async () => {
+  const files = validMetadataFiles();
+  files[".dagger/test-services/rush.yaml"] = "private-sentinel: [";
+  await assert.rejects(
+    validateMetadataContractRepository(new MemoryMetadataRepository(files)),
+    { message: ".dagger/test-services/rush.yaml: invalid-yaml" },
+  );
+});
+
 test("accepts release-only metadata without deploy or cache metadata when scoped for package release", async () => {
   const result = await validateMetadataContractRepository(
-    new MemoryMetadataRepository(releaseOnlyMetadataFiles()),
+    new MemoryMetadataRepository({
+      ...releaseOnlyMetadataFiles(),
+      ".dagger/test-services/rush.yaml": "private-sentinel: [",
+    }),
     {
       require_deploy_metadata: false,
       require_rush_cache_metadata: false,

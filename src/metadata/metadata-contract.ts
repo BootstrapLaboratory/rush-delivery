@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readProfiles } from "../test-services/profile.ts";
 
 import { dockerfilePathInsideBuildContext } from "../application-images/docker-build-context.ts";
 import { applicationImageProvidersPath } from "../application-images/metadata-paths.ts";
@@ -101,6 +102,7 @@ export function assertManagedTargetSelection(
 }
 
 export type MetadataContractValidationOptions = {
+  onTestProfiles?: (profiles: Awaited<ReturnType<typeof readProfiles>>) => void;
   require_application_image_provider_metadata?: boolean;
   require_deploy_metadata?: boolean;
   require_rush_cache_metadata?: boolean;
@@ -877,6 +879,7 @@ export async function validateMetadataContractRepository(
   }
 
   const deployTargets = Object.keys(servicesMesh.services).sort();
+  const testProfiles = await readProfiles(repository, deployTargets);
 
   try {
     buildDeploymentPlan(servicesMesh, deployTargets);
@@ -980,6 +983,7 @@ export async function validateMetadataContractRepository(
     throw new Error(formatIssueList(issues));
   }
 
+  options.onTestProfiles?.(testProfiles);
   return {
     deploy_targets: deployTargets,
     package_targets: packageMetadataTargets,

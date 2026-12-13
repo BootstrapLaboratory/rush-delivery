@@ -13,10 +13,12 @@ import {
   withBuildEnvironment,
 } from "./build-env.ts";
 import { buildRushLifecycleSteps } from "../../rush/rush-command-plan.ts";
+import { executeGate, type Gate } from "../../test-services/execute.ts";
 
 const WORKDIR = "/workspace";
 
 export type BuildDeployTargetsOptions = {
+  testGate?: Gate;
   hostEnv?: Record<string, string>;
   packageTargets?: PreparedPackageTarget[];
   protectedApplicationImageCredentials?: ProtectedApplicationImageCredential[];
@@ -84,15 +86,53 @@ export async function buildSelectedTargets(
     );
   }
 
+  const gate = options.testGate;
+  if (gate) {
+    const unavailable = new Set(
+      options.protectedApplicationImageCredentials?.map((c) => c.name),
+    );
+    for (const {
+      definition: { build },
+    } of options.packageTargets ?? []) {
+      for (const name of [
+        ...build.pass_env,
+        ...Object.keys(build.map_env),
+        ...Object.values(build.map_env),
+        ...Object.keys(build.dry_run_defaults),
+      ])
+        unavailable.add(name);
+    }
+    if (
+      Object.keys(gate.profile.test_urls ?? {}).some((name) =>
+        unavailable.has(name),
+      )
+    )
+      throw new Error(
+        "Managed test URL conflicts with a selected environment projection.",
+      );
+  }
   const prepared = await prepareRushContainer(repo);
   await assertRushHomeProjection(repo, prepared, buildEnv);
-  let container = withBuildEnvironment(
-    installRush(prepared).withEnvVariable("FAILURE_MODE", "deploy"),
-    buildEnv,
+  const installed = installRush(prepared).withEnvVariable(
+    "FAILURE_MODE",
+    "deploy",
   );
+  let container = withBuildEnvironment(installed, buildEnv);
 
   for (const { command, args } of buildRushLifecycleSteps(targets)) {
     console.error(`[build] Rush command: ${args[1]}`);
+    if (gate && args[1] === "test") {
+      const pre = await container.sync();
+      // Reconstruct from the installed toolchain environment, never a flattened
+      // caller environment; only the evaluated post-lint filesystem crosses.
+      await executeGate(
+        repo,
+        installed.withRootfs(pre.rootfs()),
+        { command, args },
+        gate,
+      );
+      continue;
+    }
     container = container.withExec([command, ...args], {
       expand: false,
     });

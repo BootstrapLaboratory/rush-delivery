@@ -428,14 +428,17 @@ test("the v0.10.2 and v0.11.0 schemas stay immutable", async () => {
     .filter((entry) => entry.endsWith(".schema.json"))
     .sort();
 
-  assert.deepEqual(snapshotNames, rootNames);
+  const releasedNames = rootNames.filter(
+    (name) => name !== "rush-test-services.schema.json",
+  );
+  assert.deepEqual(snapshotNames, releasedNames);
   assert.deepEqual(
     (await readdir(path.join(repoRoot, "schemas/v0.11.0"))).sort(),
-    rootNames,
+    releasedNames,
   );
   const sum = createHash("sha256");
   const v011Sum = createHash("sha256");
-  for (const schemaName of rootNames) {
+  for (const schemaName of releasedNames) {
     const rootSchema = await readFile(
       path.join(repoRoot, "schemas", schemaName),
       "utf8",
@@ -483,7 +486,10 @@ test("the v0.10.2 and v0.11.0 schemas stay immutable", async () => {
 
 test("the complete v0.12.0 schema snapshot matches the root contract except for its IDs", async () => {
   const entries = (await readdir(path.join(repoRoot, "schemas")))
-    .filter((n) => n.endsWith(".schema.json"))
+    .filter(
+      (n) =>
+        n.endsWith(".schema.json") && n !== "rush-test-services.schema.json",
+    )
     .sort();
   assert.deepEqual(
     (await readdir(path.join(repoRoot, "schemas/v0.12.0"))).sort(),
