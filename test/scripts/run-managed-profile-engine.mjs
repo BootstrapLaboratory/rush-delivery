@@ -262,6 +262,11 @@ try {
       undefined,
       true,
     );
+    // The failed Dagger session releases remaining process handles as it
+    // closes. Inspect the dedicated engine externally with a bounded wait.
+    const cleanupDeadline = Date.now() + 15000;
+    while ((await redis()).length && Date.now() < cleanupDeadline)
+      await new Promise((ok) => setTimeout(ok, 250));
     assert.deepEqual(await redis(), []);
     assert.equal(seen.size, 4);
     console.log(
