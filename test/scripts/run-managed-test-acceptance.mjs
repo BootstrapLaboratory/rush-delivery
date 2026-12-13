@@ -11,6 +11,7 @@ import http from "node:http";
 import { parse, stringify } from "yaml";
 import { createFixture, roots } from "./lib/managed-acceptance-fixture.mjs";
 import { requireCandidateHost } from "./lib/candidate-host.mjs";
+import { processColumns, servicesStopped } from "./lib/managed-service-processes.ts";
 import { fingerprint } from "./lib/rush-consumer-fixture.mjs";
 import { root } from "./lib/rush-entrypoint-fixture.mjs";
 import { startReceiver } from "../../tools/test-diagnostics/receiver.mjs";
@@ -180,11 +181,11 @@ async function cleanup() {
   assert.equal(inventory[0].length, 0);
   assert.equal(inventory[1].length, 0);
   assert.equal((inventory[2].Volumes ?? []).length, 0);
-  const { stdout } = await exec("docker", ["top", engine, "-eo", "comm"], {
+  const { stdout } = await exec("docker", ["top", engine, "-eo", processColumns], {
     timeout: 10000,
   });
   assert(
-    !/^(?:redis-server|postgres)\s*$/m.test(stdout),
+    servicesStopped(stdout),
     "framework-owned service still running",
   );
 }
@@ -334,7 +335,11 @@ async function run(
     }
     assert.equal(fingerprint(fx.repo), fingerprintBefore);
     assert.equal(calls, 0, "unexpected ambient socket access");
-    await cleanup();
+    try {
+      await cleanup();
+    } catch {
+      throw new PublicScenarioError(id + ": cleanup verification failed");
+    }
     verdict(id, began);
     return dest;
   } finally {
@@ -354,7 +359,11 @@ try {
   // ambient test endpoint variable must have no authority whatsoever.
   cliEnv.TEST_ENGINE_SOCKET = ambient;
   console.log("Managed test fixture: " + f.sha);
-  await cli(["validate-metadata-contract", "--repo=" + f.repo]);
+  try {
+    await cli(["validate-metadata-contract", "--repo=" + f.repo]);
+  } catch {
+    throw new PublicScenarioError("module load or metadata validation failed");
+  }
   if (mode === "live") {
     liveFixture = localRegistry(f, workspace, engine);
     const liveRoots = [
