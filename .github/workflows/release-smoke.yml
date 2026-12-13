@@ -150,6 +150,45 @@ jobs:
           [[ ${FIXTURE_ROOT} =~ ^/tmp/rd-grype-test\.[A-Za-z0-9]{8}$ && -O ${FIXTURE_ROOT} && ! -L ${FIXTURE_ROOT} ]]
           find "${FIXTURE_ROOT}" -depth -delete
 
+  managed-test-services:
+    name: ${{ inputs.target_ref }} / remote managed test services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_SMOKE_REF }}
+          persist-credentials: false
+      - id: runtime
+        shell: bash
+        run: *select_runtime
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.15.0
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: ${{ steps.runtime.outputs.version }}
+      - name: Provision job-owned Dagger engine
+        run: bash test/scripts/ci-candidate-engine.sh
+      - run: yarn install --frozen-lockfile
+      - name: Preload immutable test image in this disposable runner's Docker store
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=docker.io/library/alpine@sha256:b95359c2505145f16c6aa384f9cc74eeff78eb36d308ca4fd902eeeb0a0b161b
+          docker pull --platform=linux/amd64 "$ref"
+          docker tag "$ref" alpine:3.16.3
+      - name: Verify explicit socket refusal and eleven planned artifacts
+        shell: bash
+        env:
+          RD_PHASE6_MODULE: github.com/BootstrapLaboratory/rush-delivery@${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SMOKE_EXPECTED_SHA"
+          test "$GITHUB_SHA" = "$RELEASE_SMOKE_EXPECTED_SHA"
+          # Only trusted synthetic code on a fresh hosted VM; no release identity.
+          node test/scripts/run-managed-test-acceptance.mjs --test-engine-socket /var/run/docker.sock smoke
+
   released-consumer-smoke:
     name: ${{ inputs.target_ref }} / ${{ matrix.surface }} / ${{ matrix.scenario }}
     runs-on: ubuntu-latest

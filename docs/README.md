@@ -1,10 +1,10 @@
 # Rush Delivery Documentation
 
-For production, select v0.12.0. This branch also contains an unreleased
-[Dagger beta.32 upgrade guide](upgrade-dagger-beta32.md) and a
-[credential-free lock tutorial](tutorial/dagger-beta32-locks.md).
-For the v0.13.0 candidate, read the [upgrade guide](upgrade-v0.13.0.md),
-then try the [managed test services tutorial](tutorial/managed-test-services.md).
+These docs target v0.13.0. Before changing production pins, verify the release
+and its launcher, review the [upgrade guide](upgrade-v0.13.0.md), and run the
+[credential-free lock tutorial](tutorial/dagger-beta32-locks.md). To give a
+managed test disposable dependencies, follow the
+[managed test services tutorial](tutorial/managed-test-services.md).
 
 Rush Delivery is a provider-adaptable Dagger module for Rush monorepos. The
 framework assumes Rush is the project graph and uses `.dagger/` metadata as the
