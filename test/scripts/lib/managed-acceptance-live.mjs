@@ -1,6 +1,7 @@
 // Trusted fixture only. Create the registry/CA/credentials inside a separate
 // operator-owned network. No production trust store or socket is modified.
 import assert from "node:assert/strict";
+import { parsePackageManifest } from "../../../src/stages/package-stage/package-manifest.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -27,7 +28,9 @@ function command(bin, args, opts = {}) {
         (bin === "docker"
           ? args[0]
           : bin === "dagger"
-            ? (args[3] ?? "invoke")
+            ? args.includes("run")
+              ? args[args.indexOf("run") + 3]
+              : "invoke"
             : "setup") +
         " failed",
     );
@@ -253,9 +256,10 @@ export function localRegistry(f, workspace, engine) {
       inventory,
       close,
       async verify(dest, sha, expected) {
-        const manifest = JSON.parse(
+        const manifest = parsePackageManifest(
           fs.readFileSync(
             path.join(dest, ".dagger/runtime/package-manifest.json"),
+            "utf8",
           ),
         );
         assert.equal(

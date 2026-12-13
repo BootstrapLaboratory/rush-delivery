@@ -331,8 +331,7 @@ try {
   // Keep the user's real DOCKER_HOST for CLI infrastructure. An additional
   // ambient test endpoint variable must have no authority whatsoever.
   cliEnv.TEST_ENGINE_SOCKET = ambient;
-  const { gitSha, ..._ } = { gitSha: f.sha };
-  console.log("Managed test fixture: " + gitSha);
+  console.log("Managed test fixture: " + f.sha);
   await cli(["validate-metadata-contract", "--repo=" + f.repo]);
   if (mode === "live") {
     liveFixture = localRegistry(f, workspace, engine);
