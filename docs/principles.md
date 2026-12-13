@@ -17,7 +17,7 @@ connects the existing Rush workflow to those outcomes. It supports the full
 path from source to delivery without requiring every project to take every
 step.
 
-Three principles follow:
+Four principles follow:
 
 1. **Declare the delivery process; reuse the project’s commands.** The
    repository describes its delivery targets, what each target produces, and
@@ -32,6 +32,11 @@ Three principles follow:
    Publishing a package, distributing an image, and deploying a managed
    service are different outcomes. The team declares which one it intends.
    Publishing an artifact does not, by itself, mean deploying it.
+4. **Treat security as a first-order requirement in design and documentation.**
+   Before adding a capability, ask who will run the code, what it can reach
+   and who else could be affected. Choose the least authority that gets the
+   job done. A guide is part of that design: show the safe path first, and
+   explain any dangerous grant *before* asking the reader to make it.
 
 In one line: **Keep Rush as Rush. Let the project declare what delivery means.
 Use Dagger to run it portably.**
@@ -65,6 +70,9 @@ published or deployed?
    only the secrets, files, and other inputs a stage needs. If two declared
    inputs assign different values to the same environment variable in a
    target’s runtime, report the conflict rather than silently choosing a winner.
+   Distinguish what the framework enforces from what the operator must provide:
+   granting a [Docker API socket only during tests](managed-test-services.md#granting-the-docker-api)
+   limits **when** code can use it, not **what** the engine lets that code do.
 5. **Require evidence for success.** For a [published OCI image](oci-application-images.md),
    a successful push is not enough: the image must be retrievable by its
    immutable digest, and Package must verify its signature and attestations
