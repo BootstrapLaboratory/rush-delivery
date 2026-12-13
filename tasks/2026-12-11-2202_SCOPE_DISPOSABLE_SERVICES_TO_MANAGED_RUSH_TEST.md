@@ -836,19 +836,19 @@ CI/engine traces remain Phase 5 work.
 
 **Model: GPT-6.2 Sol, high reasoning**, using the approved contract only.
 
-- [ ] Add types, paths, strict parser, root schema, fixtures, and link the
+- [x] Add types, paths, strict parser, root schema, fixtures, and link the
   contract into [metadata validation](../src/metadata/metadata-contract.ts)
   and its [tests](../test/metadata-contract.test.ts). Split pure validation
   and plan generation from Dagger side effects. Add table-driven controls
   for all Phase 2 errors; static validation must not provision anything.
-- [ ] Introduce the opt-in at the managed combined entrypoint; factor a
+- [x] Introduce the opt-in at the managed combined entrypoint; factor a
   test-step executor rather than globally editing shared Rush commands.
   Preserve input plan, exact `--to` arguments, DAG, parallelism, dependency
   builds, install count, build/lint/test/verify order, existing provider
   checks, and manifest version. Enforce the caller permission before Build.
   One enabled run must not become two calls
   to `rush test`. No project-name conditions or backend-specific CI secrets.
-- [ ] Start only selected resources after lint and before test. Provision
+- [x] Start only selected resources after lint and before test. Provision
   using pinned images, bounded readiness/teardown, per-invocation identity
   and nonpersistent private state. Separate setup-only secrets/inputs from
   app bindings and test credentials. Preserve allowed tool paths and
@@ -856,7 +856,7 @@ CI/engine traces remain Phase 5 work.
   resources owned by this invocation, including after partial startup,
   test failure and cancellation. Account for engine/session shutdown; don't
   rely solely on a successful command returning or mask the original failure.
-- [ ] Wire only the Phase 3 qualified supplied-engine transport. Require
+- [x] Wire only the Phase 3 qualified supplied-engine transport. Require
   the explicit capability in preflight; reject missing input before Build.
   If readiness or verification of the supplier's preloaded image fails,
   fail the test gate: no degraded run without `DOCKER_HOST`, implicit pull
@@ -864,12 +864,54 @@ CI/engine traces remain Phase 5 work.
   evaluated test branch in both provider modes. Repository-owned test
   checks may fail that single Rush invocation; core must not parse pytest
   output or hardcode suite names.
-- [ ] Check both layers of caching: Dagger must not deduplicate two service
+- [x] Check both layers of caching: Dagger must not deduplicate two service
   instances or reuse an earlier test result; Rush incremental/build cache
   must not silently skip required live-bound tests. Use supported Rush
   controls or validate an explicit repository precondition. Do not disable
   unrelated caching globally. Prove this with two identical simultaneous
   selections and a warm repeat that changes from pass to fail.
+
+### Phase 4 local qualification
+
+The [implementation](../src/test-services/execute.ts) and
+[complete profile](../test/fixtures/managed-test-services/rush.yaml) are on
+the feature branch, not in a release. The maintained CLI and engine for this
+check are the matching beta.32 pair. Use the existing named candidate-engine
+guard; run from the project root as a non-root maintainer.
+
+- `npm run typecheck` and `env -u OCI_V081_MATRIX_TEMP_ROOT npm test`:
+  533 passed, zero failures or skips. This count is the framework suite, not
+  the customer's pytest suite. The [metadata controls](../test/managed-test-services.test.ts)
+  also exercise unsafe paths, secret ownership, authorization, Rush cache
+  prerequisites and late or unconfirmed service cleanup.
+- `node test/scripts/run-rush-consumer-engine.mjs smoke`: the no-profile
+  consumer kept its existing execution identity and artifact contract.
+- [Public entrypoint controls](../test/scripts/run-managed-profile-engine.mjs):
+  one matched profile without permission or without its required socket
+  was refused. Two identical concurrent selections made two distinct live
+  test observations; changing the test dependency's response made the warm
+  repeat fail without export. The Redis service is real; the observation
+  socket in this harness is synthetic, not an OCI conformance claim.
+- Killing the active CLI process after observing its Redis process removed
+  that process without a Package export. With two services, a failing
+  second readiness probe left neither Redis process running and did not
+  reach Rush test or export. Neither the probe's marker nor the malformed
+  YAML marker appeared in captured plain verbose CLI output. This is not a
+  qualification of the Phase 5 private sink or of third-party telemetry.
+- `bash test/scripts/regenerate-module.sh --check` passed against the pinned
+  SDK; the public optional arguments and generated dispatch agree.
+- The [real endpoint smoke](../test/scripts/run-managed-profile-real.mjs)
+  (`node test/scripts/run-managed-profile-real.mjs --test-engine-socket /absolute/path/to/operator.sock`)
+  passed at implementation commit `4dd930e`. Through the public managed
+  method it checked UID 1001, TCP connectivity for all four PostgreSQL
+  bindings, authenticated Redis DB 15, and Docker API ping and local Alpine
+  tag/digest identity. It exported the single planned artifact for the
+  requested revision. No implicit socket, image pull through the supplied
+  endpoint, publication or signing. This smoke does not substitute for the
+  full 11-root, authenticated SQL, two-suite or live-provider acceptance.
+- Opt-in currently requires a non-incremental Rush bulk `test` command.
+  Selection, dependencies, parallelism and the single Rush invocation remain
+  the repository's. Only the test branch disables the Rush build cache.
 
 ## Phase 5 — Private diagnostics without publication or leakage
 
