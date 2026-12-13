@@ -34,6 +34,11 @@ function command(bin, args, opts = {}) {
   }
 }
 export function localRegistry(f, workspace, engine) {
+  assert.equal(
+    process.env.RD_PHASE6_DISPOSABLE_ENGINE,
+    engine,
+    "Set RD_PHASE6_DISPOSABLE_ENGINE to the dedicated candidate engine name to authorize its restart",
+  );
   const id = randomBytes(6).toString("hex"),
     dir = path.join(f.scratch, "live"),
     pass = randomBytes(20).toString("hex"),
@@ -41,6 +46,10 @@ export function localRegistry(f, workspace, engine) {
     user = "fixture";
   fs.mkdirSync(dir, { mode: 0o700 });
   const docker = (...a) => command("docker", a).toString().trim();
+  assert.equal(
+    docker("inspect", "--format", "{{.Config.Image}}", engine),
+    "registry.dagger.io/engine@sha256:69a81f87f91fcf185f04500a6b3509dd00a5a6d0728c85032ee3edcfd9c380a0",
+  );
   const ca = path.join(dir, "ca.crt"),
     caKey = path.join(dir, "ca.key"),
     key = path.join(dir, "tls.key"),

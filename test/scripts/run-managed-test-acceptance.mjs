@@ -265,7 +265,8 @@ async function run(
       assert(!fs.existsSync(dest));
       assert(
         !trace.includes("Package deploy artifacts") &&
-          !trace.includes("cosign-publication"),
+          !trace.includes("cosign-publication") &&
+          !trace.includes("Rush command: verify"),
       );
       if (deny === SAFE_PREREQUISITE)
         assert(
@@ -283,6 +284,12 @@ async function run(
         ),
         "missing bounded fixture proof",
       );
+      if (marker === "RD_PHASE6_COORDINATOR_REFUSED_SKIP")
+        for (const name of ["oci-lifecycle", "oci-attached"])
+          assert(
+            !b.packages.some((p) => p.name === name),
+            "pytest producer failed instead of passing its skipped result to the coordinator",
+          );
     }
     if (!deny) {
       if (live) await live.verify(dest, sha, expected);

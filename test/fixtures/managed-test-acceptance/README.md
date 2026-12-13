@@ -15,7 +15,8 @@ node test/scripts/run-managed-test-acceptance.mjs \
 `smoke` runs the full 11-root provider-off success and missing-socket
 refusal. The default `matrix` adds warm, partial, missing-report, skip,
 disjoint and PG/Redis-only controls. `live` requires a second fresh,
-disposable Dagger engine: it adds a short-lived CA to that engine and restarts
+disposable Dagger engine. Set `RD_PHASE6_DISPOSABLE_ENGINE` to its exact
+container name. The harness adds a short-lived CA to that engine and restarts
 it, runs the skip refusal with a valid local provider, then verifies a signed
 publication in an authenticated registry attached to that engine's network
 namespace. No host port is published. Remove only the two candidate fixture
