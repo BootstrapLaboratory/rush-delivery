@@ -165,6 +165,55 @@ Do not promote this SHA. See the follow-up qualification below.
 
 ## Phase 7 — Integration decision and return to the parent (Codex, high reasoning)
 
-- [ ] Present a go/no-go table: gate, exact SHA, result, evidence, remaining limitations, rollback owner. Remove only the uniquely identified test resources, verify the original stable engine ID/start time/volume, and ensure the stable branch remains usable. On a no-go, keep commits on the spike and continue the stable/backport path; no client upgrade recommendation.
+- [x] Present a go/no-go table: gate, exact SHA, result, evidence, remaining limitations, rollback owner. Remove only the uniquely identified test resources, verify the original stable engine ID/start time/volume, and ensure the stable branch remains usable. On a no-go, keep commits on the spike and continue the stable/backport path; no client upgrade recommendation.
 - [ ] **Only after green required gates and owner approval**, integrate into `test/managed-rush-test-services-baseline`. Recheck its head first. If the integrated tree/SHA differs, rerun compatibility and qualify the actual integrated SHA before relying on it. Do not merge to main, tag, change released defaults or announce a release as part of this decision.
 - [ ] Link final evidence back to the [spike](2026-12-12-1127_QUALIFY_DAGGER_BETA32_MIGRATION.md) and [parent task](2026-12-11-2202_SCOPE_DISPOSABLE_SERVICES_TO_MANAGED_RUSH_TEST.md). Reassess the outstanding Phase 3 requirements on the integrated pair; do not mark them retroactively passed on stable. Resume the parent at its first open gate; start Phase 4 only after Phase 3 really passes. Archive this task under `tasks/completed/` only when complete, fixing links when moving it.
+
+### Phase 7 decision record — integrated feature candidate (2026-12-13 UTC)
+
+The owner approved integration into the feature branch only. Its clean tip was
+`df7c5099d3b9f743105ef06db91982879b31a5e7`; five devcontainer commits on
+that side were not on the spike. Merge `c10b4a31c199000c6e69c879ff95c049e4b63ca1`
+preserved them and the spike tip `cc7dfd093344e3ce6f4a7a11cad63db1ee6c3d87`.
+The non-root lock workflow now also selects pushes to this feature branch.
+
+**Candidate to qualify: `88c8e865c90d3211f14fbeadc7f96fbdff651022`.**
+Direct host tests passed on the merge, but its clean Git-archive self-check
+failed two tests: Python was absent from the self-check image, and a synthetic
+verifier job inherited the surrounding Dagger session. The follow-up installs
+Python only in self-check and constructs the test job's environment explicitly.
+The verifier still rejects unexpected session and transport overrides. The
+repository again ignores legacy generated `/sdk/` in upgraded developer checkouts;
+the tracked native bindings are under `clients/dagger/`.
+
+| Gate | Exact code SHA | Result and evidence | Limitation |
+|---|---|---|---|
+| Before integration: hosted locks, cross-job consumer Action, release smoke, OCI registry | `a150e91` | Go for feature-branch integration; see the four linked Phase 6 runs above, including the final OCI cleanup inventory. | These are not runs of the merge. |
+| Clean host and clean archive | `88c8e86` | Frozen Yarn install; both TypeScript compilations; direct non-root `npm test`: 527 passed, zero failed/skipped. `npm run self-check:clean` passed from a Git archive. Seven devcontainer tests and both documentation site checks passed. | The archive and direct tests exercise different environments. Neither is a registry round trip. |
+| Selected Rush step: real Docker API | `88c8e86` | Direct/projected EOF; complete Python Docker SDK D1–D6 receipt; missing socket and forced post-ping refusal; adjacent stages unbound. See the [parent evidence](2026-12-11-2202_SCOPE_DISPOSABLE_SERVICES_TO_MANAGED_RUSH_TEST.md#independent-local-controls--service-and-workspace-evidence). | Public synthetic fixture on an explicitly granted endpoint; no client suite or promise of daemon isolation. |
+| Disposable services and private diagnostics | `88c8e86` | Two concurrent PG17/Redis7 selected tests, readiness and failed-init controls, deadline and cancellation with a surviving peer passed. Ten bounded combined-log/stderr cases preserved the Rush failure exit. | Prototype, not a released metadata contract. |
+| Module, source and cache compatibility | `88c8e86` | Reproduced generated bindings, checked the bounded module import, local and Git-source fixtures, authenticated loopback cache registry, warm restore/reinstall, denial and archive contents. | Local registry only; no external publication. |
+| Consumer lock contract | `88c8e86` | Host UID 1000, real `locks` matrix: ten verified managed/package-only planned handoffs. Concurrent seeded workspaces passed. A successful Dagger call added a missing pin and the post-run check refused it. | Local Linux/amd64, not a hosted job or a blanket frozen-graph guarantee. |
+| Scanning and deployment compatibility | `88c8e86` | Real Syft/SPDX, Grype and scan policy passed for the mixed fixture; Cosign and private-evidence controls passed. Real filesystem Deploy passed with bounded and legacy inputs; selection drift refused before Build and a missing script before Detect. | No external OCI push, signing round trip or client deployment in these tests. |
+| Hosted checks after integration | `88c8e86` | **Hold:** no hosted run of this SHA is recorded here. Re-pin both references in the synthetic caller and repeat all four gates, including the per-coordinate registry cleanup inventory. | Publishing the local parent branch and making temporary GHCR writes require owner approval. Do not reuse the spike's green checks. |
+
+**Cleanup:** Both temporary clean worktrees, the named phase-7 beta engine and
+its state volume were removed. The probe label inventory returned zero
+containers, networks and volumes. The stable v0.21.12 engine remained running
+with its original ID, start time and volume. Local `main` and the released
+`v0.12.0` tag still resolve to `1fac695`. The spike remains available.
+
+**Resume:** Start the hosted checks at the full **code** SHA above, not a
+later task-only commit. For the push-triggered lock workflow, publish that
+code commit as the branch tip first (the workflow ignores task-only changes).
+For release smoke, select that SHA as both the target and expected commit,
+with released-asset verification off. Check the synthetic caller's actual
+framework pin and the OCI matrix's terminal cleanup, then record the run
+links here before unblocking the parent. Do not tag or start product Phase 4.
+
+**Rollback owner:** Rush Delivery framework maintainer. On this feature branch,
+revert the self-check follow-up, then revert the merge against parent 1
+(`git revert -m 1 c10b4a3`); recheck the parent's devcontainer and stable pin.
+Do not reset published history or retag `v0.12.0`. Released consumers have
+nothing to roll back. No release, client upgrade or product Phase 4 is authorized
+by this record.

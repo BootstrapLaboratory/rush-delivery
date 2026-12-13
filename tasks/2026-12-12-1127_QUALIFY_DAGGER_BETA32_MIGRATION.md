@@ -9,7 +9,11 @@ Base: `0ede2ba`. Decision experiment only: no tag, release, push or live consume
 
 All beta CLI invocations (including help) must use an explicit isolated engine and leave-old-engines protection. Verify the stable engine ID and volume after cleanup. Stop for owner review before changing a public invocation contract or widening permissions.
 
-## Decision record — do not promote beta.32 to the supported default
+The [integration decision and exact-SHA gates](2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
+supersede the initial spike as evidence for the feature branch. The results
+below still describe the original experiment, not the integrated runtime.
+
+## Initial decision record — do not promote beta.32 to the supported default
 
 The transport fix is real; the migration is **not** a drop-in version bump.
 The host-checkout immutability assertion is a release blocker, not an

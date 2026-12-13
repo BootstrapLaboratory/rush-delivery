@@ -1,9 +1,10 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 3: 4/5 on the supported pin. The full OCI matrix passed on an
-experimental v1 beta with matching SDK; it still fails on v0.21.12.
-Hold Phase 4 pending the supported toolchain decision.** See the
+Phase 3: 4/5 on the released v0.21.12 pair; 5/5 locally on the integrated
+beta.32 feature candidate. Phase 4 has not started: see the
+[integration qualification](2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
+for the remaining promotion gate.** See the
 [real endpoint results and exit criterion](#real-endpoint-results-and-exit-criterion).
 The project/operator owns the supplied engine's isolation policy; no dedicated
 engine is required by Rush Delivery. No product implementation or release.
@@ -707,7 +708,7 @@ engine handshake returned v0.21.12. **The previous engine cache was not
 recovered.** Scoping `cleanup=false` to the provisioning URL alone is not a
 guard for unrelated CLI invocations.
 
-**Remaining decision:** prefer a stable 0.21.x backport compatible with
+**Decision at the time of the standalone spike:** prefer a stable 0.21.x backport compatible with
 the project's SDK. Alternatively, separately approve and qualify a v1 SDK
 and engine migration. Repeat EOF and the entire OCI harness with the intended
 supported CLI, engine and project SDK before closing the unchecked gate.
@@ -733,7 +734,8 @@ released module or acceptance of the client's private suites.
   digest), D4/D5 (volume sharing, quota and effective limits). Include the
   missing-input local refusal described in Phase 6 as a prototype control;
   it does not count as a positive run of this gate.
-- [ ] Complete [D1–D6](#docker-engine-acceptance-matrix) on the explicit endpoint.
+- [x] Complete [D1–D6](#docker-engine-acceptance-matrix) on the explicit endpoint
+  for the integrated beta candidate (not the stable release).
   Prove that the actual Rush test can use the provided connection but adjacent
   stages receive no mounted socket or test `DOCKER_HOST`, with the endpoint
   still alive. Exercise fixture-scoped resources and cleanup; retain strict
@@ -756,6 +758,26 @@ released module or acceptance of the client's private suites.
   per-stream support; agree on the alternative before shipping.
 
 ### Independent local controls — service and workspace evidence
+
+**Integrated-pair recheck (2026-12-13 UTC):** A clean worktree at
+`88c8e865c90d3211f14fbeadc7f96fbdff651022` used the pinned beta.32 CLI,
+engine `v1.0.0-beta.32+1a5c6d85` and the repository's own SDK. With the
+named-engine safeguards above, run these from the worktree root:
+
+```bash
+dagger -M --silent run node test/scripts/run-managed-test-socket-eof.mjs
+dagger -M --silent run node test/scripts/run-managed-test-socket-boundary.mjs \
+  --test-engine-socket /absolute/operator-supplied.sock
+```
+
+The EOF control returned bytes and end-of-stream on both paths. The selected
+non-root Rush test obtained the full Python Docker SDK receipt, including
+attached exec, from the explicit Linux/amd64 rootless Podman 6.3.0-dev API
+with the pinned Alpine fixture already cached. Missing socket and forced
+post-ping failure were refused; build/lint/verify had no socket or test
+`DOCKER_HOST`. The source fingerprint did not change. This qualifies the
+prototype's D1–D6 on this pair, not the client's private suites, isolation of
+the supplied daemon, or the as-yet unimplemented managed entrypoint.
 
 From the module checkout, run on the pinned Dagger pair and Node 24:
 
