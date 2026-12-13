@@ -51,9 +51,29 @@ const limited = {
   killSignal: "SIGKILL",
 };
 const moduleRef = process.env.RD_PHASE6_MODULE ?? root;
+if (moduleRef !== root)
+  assert(
+    /^github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+@[0-9a-f]{40}$/.test(
+      moduleRef,
+    ),
+    "Use an exact reviewed Git module SHA",
+  );
 const SAFE_PREREQUISITE =
   "The selected test profile requires an explicitly supplied OCI endpoint. No test engine socket was supplied.";
 function stage(t) {
+  const preparation =
+    /failed during (Syft SBOM generation|Grype scan execution|SPDX SBOM validation)/.exec(
+      t,
+    );
+  if (preparation) return preparation[1];
+  if (
+    /Vulnerability gate|scan policy/i.test(t) &&
+    t.includes("Package deploy artifacts")
+  )
+    return "scan-policy";
+  if (t.includes("failed during registry publication"))
+    return "registry-publication";
+  if (t.includes("failed during Cosign")) return "cosign";
   return (
     [
       "service-prepare",
@@ -206,20 +226,23 @@ async function run(
               : []),
           ]
         : [];
-    const flags = live
-      ? [
-          "--application-image-provider=ghcr",
-          "--dry-run=false",
-          "--deploy-env-file=" + live.env,
-          "--source-repository-url=https://example.invalid/synthetic/managed.git",
-        ]
-      : ["--application-image-provider=off", "--dry-run=true"];
+    const flags =
+      entry === "build-deploy-targets"
+        ? ["--dry-run=true"]
+        : live
+          ? [
+              "--application-image-provider=ghcr",
+              "--dry-run=false",
+              "--deploy-env-file=" + live.env,
+              "--source-repository-url=https://example.invalid/synthetic/managed.git",
+            ]
+          : ["--application-image-provider=off", "--dry-run=true"];
     try {
       const r = await cli([
         entry,
         "--repo=" + fx.repo,
         "--ci-plan-file=" + path.join(fx.repo, "ci/" + plan + "-plan.json"),
-        "--git-sha=" + sha,
+        ...(entry === "build-deploy-targets" ? [] : ["--git-sha=" + sha]),
         ...capability,
         ...flags,
         "export",
@@ -296,7 +319,14 @@ async function run(
     }
     if (!deny) {
       if (live) await live.verify(dest, sha, expected);
-      else verifyManifest(dest, sha, expected);
+      else if (entry !== "build-deploy-targets")
+        verifyManifest(dest, sha, expected);
+      else
+        assert(
+          !fs.existsSync(
+            path.join(dest, ".dagger/runtime/package-manifest.json"),
+          ),
+        );
       if (!legacy) {
         const planned = new Set(expected);
         if (plan === "managed" || plan === "live")
@@ -421,6 +451,11 @@ try {
       plan: "partial",
       expected: ["oci-attached"],
       legacy: true,
+    });
+    await run("standalone-build", {
+      entry: "build-deploy-targets",
+      plan: "partial",
+      expected: ["oci-attached"],
     });
   }
   console.log(
