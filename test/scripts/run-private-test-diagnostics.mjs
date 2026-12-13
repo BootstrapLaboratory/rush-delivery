@@ -30,6 +30,7 @@ const release = [secret(), secret(), secret()],
 const sensitive = [...release],
   runs = [],
   receivers = [];
+const since = new Date().toISOString();
 let mode = "roots";
 const tag = "alpine:3.16.3",
   ref = "docker.io/library/alpine@sha256:" + "a".repeat(64);
@@ -57,7 +58,7 @@ const observer = http.createServer((req, res) => {
   });
   req.on("end", () => {
     const v = JSON.parse(bytes);
-    sensitive.push(v.url, v.marker);
+    sensitive.push(v.url, new URL(v.url).password, v.marker);
     runs.push(v);
     res.end(mode);
   });
@@ -175,8 +176,9 @@ const assert=require("node:assert/strict"),crypto=require("node:crypto"),fs=requ
  const url=process.env.REDIS_URL,marker="private-"+crypto.randomBytes(22).toString("hex");assert(url);
  for(const p of marks){fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,url+marker);}
  const mode=await new Promise((ok,no)=>{const q=http.request({socketPath:process.env.DOCKER_HOST.slice(7),path:"/observe",method:"POST"},r=>{let b="";r.on("data",c=>b+=c);r.on("end",()=>ok(b));});q.on("error",no);q.end(JSON.stringify({name:n,url,marker}));});
- console.log("OUT:"+marker);console.error("ERR:"+marker);console.error(url);
- if(mode==="dependency"?n==="identity-lib":mode==="roots" && n!=="identity-lib")process.exitCode=23;
+ const fail=mode==="dependency"?n==="identity-lib":mode==="roots" && n!=="identity-lib";
+ console.log("OUT:"+marker);console.log(url);
+ if(fail){console.error("ERR:"+marker);process.exitCode=23;}
 })().catch(()=>process.exitCode=1);
 `,
   );
@@ -363,6 +365,19 @@ const assert=require("node:assert/strict"),crypto=require("node:crypto"),fs=requ
         assert.equal(manifest.artifacts[managed].source_revision, sha);
       }
       assert.equal(fingerprint(f.repo), before);
+      // This engine belongs to the synthetic qualification; do not read a
+      // shared engine's logs or rethrow an exception containing its output.
+      const engine = process.env.DAGGER_ENGINE.slice(
+        "container+docker://".length,
+      );
+      const logs = await exec("docker", ["logs", "--since", since, engine], {
+        maxBuffer: 32 << 20,
+        timeout: 20000,
+      }).catch(() => {
+        throw Error("Candidate engine log check unavailable");
+      });
+      checkBytes(logs.stdout);
+      checkBytes(logs.stderr);
       console.log("Passed private diagnostics control: " + id);
       return dest;
     } finally {
