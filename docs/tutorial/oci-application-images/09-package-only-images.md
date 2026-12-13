@@ -12,15 +12,14 @@ to unprivileged Rush execution. That setting applies to Rush commands for the
 whole repository; it changes neither package-only selection nor the runtime
 `USER` in the worker's Dockerfile.
 
-The candidate pins below are for v0.12.0 once published. Before then, set
-`SOURCE_CHECKOUT` to an approved candidate checkout and `MODULE` to its
-reviewed remote SHA or absolute local module path. Use the launcher from that
-same checkout. Use the v0.11.0 versioned docs for the previous release.
+The following pins are for the released v0.12.0 example. Use the launcher
+from the same checkout. To test the candidate runtime, follow the
+[beta canary guide](../dagger-beta32-locks.md) on its isolated engine.
 
 ## Create the mixed example
 
 Start with Git, Bash, Node 24, `tar`, `jq` and Dagger CLI/engine v0.21.12.
-From a clean checkout of the Rush Delivery source (v0.12.0 after publication),
+From a clean checkout of the Rush Delivery source at v0.12.0,
 run the following. The maintained overlay uses the real example and its
 frozen Rush lockfile; it does not change the managed plan.
 
@@ -28,8 +27,6 @@ frozen Rush lockfile; it does not change the managed plan.
 set -euo pipefail
 SOURCE_CHECKOUT="$(pwd -P)"
 export MODULE=github.com/BootstrapLaboratory/rush-delivery@v0.12.0
-# Before publication, replace the MODULE value with the reviewed SHA or
-# the absolute local source checkout before running any Dagger commands.
 LAB="$(mktemp -d)"
 mkdir "$LAB/consumer"
 git -C "$SOURCE_CHECKOUT" archive HEAD:examples/oci-application-image-rush-repo |
@@ -123,8 +120,7 @@ project-owned namespace, signing key and private `deploy.env`. First use a
 disposable package in a registry you administer. Commit the public provider
 coordinates in the consumer repo and set `SOURCE_URL` to its real
 credential-free URL. Use the [versioned installer](../../local-copy-source-imports.md#install-the-versioned-launcher)
-after publication; set `LAUNCHER` to the absolute path of the checksummed
-executable (or the matching candidate's launcher for qualification).
+and set `LAUNCHER` to the absolute path of the checksummed v0.12.0 executable.
 
 Run this in a trusted CI job or on a workstation with xtrace **off**. Do not
 make the job callable from untrusted PRs or pass provider secrets as plain

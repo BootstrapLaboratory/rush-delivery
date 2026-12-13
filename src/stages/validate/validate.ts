@@ -61,17 +61,17 @@ type ValidationContext = {
 
 function runValidationStage(container: Container, ciPlan: CiPlan): Container {
   if (ciPlan.validate_targets.length === 0) {
-    console.log("[validate] no validate targets selected");
+    console.error("[validate] no validate targets selected");
     return container;
   }
 
   logSection("Rush validation");
-  console.log(`[validate] Rush targets: ${ciPlan.validate_targets.join(", ")}`);
+  console.error(`[validate] Rush targets: ${ciPlan.validate_targets.join(", ")}`);
 
   let nextContainer = container.withEnvVariable("FAILURE_MODE", "validate");
 
   for (const { command, args } of buildRushValidationSteps(ciPlan)) {
-    console.log(`[validate] Rush command: ${args[1]}`);
+    console.error(`[validate] Rush command: ${args[1]}`);
     nextContainer = nextContainer.withExec([command, ...args], {
       expand: false,
     });
@@ -98,7 +98,7 @@ async function runValidationStages(
   );
 
   if (Object.keys(buildEnv).length > 0) {
-    console.log(
+    console.error(
       `[validate] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
     );
   }
@@ -189,7 +189,7 @@ export async function validate(input: ValidateInput): Promise<string> {
   });
 
   logSection("Source acquisition");
-  console.log(`[source] mode=${sourcePlan.mode}`);
+  console.error(`[source] mode=${sourcePlan.mode}`);
   const sourceRepo = await resolveSource(sourcePlan, { hostEnv, repo });
 
   await assertMetadataContract(sourceRepo, {
@@ -221,7 +221,7 @@ export async function validate(input: ValidateInput): Promise<string> {
     (await hasReleaseReadinessValidation(sourceRepo));
 
   if (ciPlan.validate_targets.length === 0 && !shouldRunReleaseReadiness) {
-    console.log("[validate] no validate targets selected");
+    console.error("[validate] no validate targets selected");
     return formatValidationSummary(createValidationSummary(ciPlan));
   }
 

@@ -2,6 +2,8 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${script_dir}/lib/candidate-engine.sh"
+rd_require_candidate
 root="$(cd -- "${script_dir}/../.." && pwd -P)"
 scratch="$(mktemp -d /tmp/rd-package-only-explicit.XXXXXXXX)"
 trap 'find "${scratch}" -depth -delete' EXIT

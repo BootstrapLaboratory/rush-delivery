@@ -122,7 +122,7 @@ export async function executeTarget(
   const command = buildDeployTargetCommand(definition.deploy_script);
 
   logSubsection(`Deploy target: ${target} (wave ${wave})`);
-  console.log(`[deploy-release] wave ${wave}: starting ${target}`);
+  console.error(`[deploy-release] wave ${wave}: starting ${target}`);
 
   if (dryRun) {
     const output = formatDryRunSummary({
@@ -136,7 +136,7 @@ export async function executeTarget(
       gitSha,
       wave,
     });
-    console.log(output.trimEnd());
+    console.error(output.trimEnd());
 
     return buildSuccessfulDeployTargetResult(
       artifact,
@@ -236,7 +236,7 @@ export async function executeTarget(
   );
   const output = `${deployOutput}${tagOutput}`;
 
-  console.log(`[deploy-release] wave ${wave}: finished ${target}`);
+  console.error(`[deploy-release] wave ${wave}: finished ${target}`);
 
   return buildSuccessfulDeployTargetResult(
     artifact,

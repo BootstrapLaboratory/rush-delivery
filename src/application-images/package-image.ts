@@ -436,7 +436,7 @@ export async function prepareApplicationImage(
     );
   }
   if (assessment)
-    console.log(
+    console.error(
       `[package] ${target} Grype: ${formatScanAssessment(assessment)}`,
     );
 

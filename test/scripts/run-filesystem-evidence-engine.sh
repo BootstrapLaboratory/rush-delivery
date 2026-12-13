@@ -5,6 +5,8 @@ set -euo pipefail
 umask 077
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${script_dir}/lib/candidate-engine.sh"
+rd_require_candidate
 root="$(cd -- "${script_dir}/../.." && pwd -P)"
 scratch="$(mktemp -d /tmp/rd-filesystem-evidence.XXXXXXXX)"
 trap 'find "${scratch}" -depth -delete' EXIT
@@ -16,7 +18,7 @@ mkdir -- "${module}"
 # Use the working tree, not HEAD: this check must exercise uncommitted fixes.
 # Only copy module inputs. Never transfer an entire developer checkout, its
 # credentials, ignored dependencies, or untracked contents into the engine.
-git -C "${root}" ls-files -z -- dagger.json package.json tsconfig.json yarn.lock src |
+git -C "${root}" ls-files -z -- dagger-module.toml dagger.toml dagger.lock __dagger.dispatch.ts clients entrypoint package.json tsconfig.json tsconfig.dispatch.json yarn.lock src |
 	tar -C "${root}" --null -T - -cf - | tar -C "${module}" -xf -
 
 build_consumer() {
@@ -115,12 +117,12 @@ check_action_isolation() {
 	probe="$(awk '/^probe-args<</ {getline; print; exit}' "${manifest}")"
 	workflow_file="$(awk '/^args<</ {getline; print; exit}' "${manifest}")"
 	[[ ${probe} == "${scratch}"/rd-inputs.*/dagger-selection && ${workflow_file} == "${probe%/*}/dagger-shell" ]]
-	decision="$(dagger --silent -m "${module}" shell "${probe}")"
+	decision="$(dagger --silent -m "${module}" "${probe}")"
 	[[ ${decision} == false ]]
 	env -i PATH="${PATH}" RD_NEEDS_EVIDENCE="${decision}" GITHUB_OUTPUT="${attached}" INPUT_SCAN_EVIDENCE_ROOT="${nested}" \
 		"${root}/github-action/prepare-workflow.sh" --attach-scan-evidence
 	[[ ! -s ${attached} ]]
-	dagger --silent -m "${module}" shell "${workflow_file}" >"${scratch}/action-deploy.json"
+	dagger --silent -m "${module}" "${workflow_file}" >"${scratch}/action-deploy.json"
 	node "${script_dir}/verify-oci-v081-acceptance-matrix.mjs" filesystem-deploy "${scratch}/action-deploy.json" false
 	unexpected="$(find "${nested}" -mindepth 1 ! -name public-marker -print -quit)"
 	[[ -z ${unexpected} ]]

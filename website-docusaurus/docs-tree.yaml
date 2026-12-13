@@ -33,6 +33,14 @@ items:
     source: ../docs/upgrade-v0.12.0.md
     id: upgrade-v0-12-0
     description: Upgrade safely and opt in to unprivileged Rush execution.
+  - title: Evaluate Dagger beta.32 (candidate)
+    source: ../docs/upgrade-dagger-beta32.md
+    id: upgrade-dagger-beta32
+    description: Canary the runtime migration and roll back safely.
+  - title: Consumer lock canary (candidate)
+    source: ../docs/tutorial/dagger-beta32-locks.md
+    id: dagger-beta32-locks
+    description: Verify a committed lock across CLI, bounded launcher and Git-source CI.
   - title: Upgrade To v0.11.0
     source: ../docs/upgrade-v0.11.0.md
     id: upgrade-v0-11-0

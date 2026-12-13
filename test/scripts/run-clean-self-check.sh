@@ -2,6 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 TEMP_ROOT="${TMPDIR:-/tmp}"
 CLEAN_SOURCE="$(mktemp -d "${TEMP_ROOT%/}/rush-delivery-self-check.XXXXXX")"
@@ -21,5 +23,10 @@ if [[ -e ${CLEAN_SOURCE}/sdk || -e ${CLEAN_SOURCE}/node_modules ]]; then
 	exit 1
 fi
 
-DAGGER_NO_NAG=1 dagger -m "${REPO_ROOT}" call self-check \
+[[ -f ${CLEAN_SOURCE}/clients/dagger/core.js && -f ${CLEAN_SOURCE}/__dagger.dispatch.ts ]] || {
+	printf 'clean self-check fixture lacks tracked beta SDK inputs\n' >&2
+	exit 1
+}
+
+DAGGER_NO_NAG=1 dagger -m "${CLEAN_SOURCE}" call self-check \
 	--module-source="${CLEAN_SOURCE}"

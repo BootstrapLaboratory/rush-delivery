@@ -15,13 +15,13 @@ registerHooks({
   resolve(name, ctx, next) {
     return name === "@dagger.io/dagger"
       ? {
-          url: new URL("../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(name, ctx);
   },
 });
-const { connection, dag } = await import("../../sdk/core.js");
+const { connection, dag } = await import("../../clients/dagger/core.js");
 const { prepareRushContainer, installRush } =
   await import("../../src/rush/container.ts");
 const { buildRushLifecycleSteps } =
@@ -131,7 +131,7 @@ try {
   f.commit();
   const before = fingerprint(f.repo);
   await connection(async () => {
-    assert.equal(await dag.version(), "v0.21.12");
+    assert.equal(await dag.version(), "v1.0.0-beta.32+1a5c6d85");
     const project = dag.host().directory(f.repo);
     const toolchain = await prepareRushContainer(project);
     const prepared = logsOnly

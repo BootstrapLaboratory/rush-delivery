@@ -185,6 +185,8 @@ exit 19
         {
           env: {
             ...env,
+            DAGGER_ENGINE: "container+docker://rd-beta32-fixture",
+            DAGGER_LEAVE_OLD_ENGINE: "true",
             GITHUB_ACTOR: "fixture-operator",
             TMPDIR: tmp,
             OCI_ACCEPTANCE_DIAGNOSTIC_PATH: diag,
@@ -325,11 +327,18 @@ test("mixed fixture and workflows keep live writes isolated from release smoke",
     ]);
     const smoke = workflow("release-smoke.yml");
     assert.deepEqual(smoke.permissions, { contents: "read" });
+    const runtime = smoke.jobs["package-only-module"].steps.find(
+      (s: { id?: string }) => s.id === "runtime",
+    );
+    assert.match(runtime.run, /RELEASE_SMOKE_EXPECTED_SHA/);
+    assert.match(runtime.run, /DAGGER_LEAVE_OLD_ENGINE=true/);
     assert.deepEqual(
       smoke.jobs["package-only-module"].steps.flatMap(
         ({ run }: { run?: string }) => (run === undefined ? [] : [run]),
       ),
       [
+        runtime.run,
+        "bash test/scripts/ci-candidate-engine.sh",
         "bash test/scripts/run-package-only-release-smoke.sh",
         "bash test/scripts/run-rush-toolchain-engine.sh --consumer release",
       ],

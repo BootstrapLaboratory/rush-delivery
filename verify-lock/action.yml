@@ -1,0 +1,42 @@
+name: Verify Rush Delivery consumer lock
+description: Exercise the selected credential-free preparation path against the committed pins.
+inputs:
+  module:
+    description: Rush Delivery module pinned by full Git commit.
+    required: true
+  target:
+    description: One explicitly selected target.
+    required: true
+  kind:
+    description: Credential-free preparation path (managed or package-only).
+    required: false
+    default: managed
+  git-sha:
+    description: Full consumer commit (defaults to the event SHA).
+    required: false
+  source-repository-url:
+    description: Credential-free GitHub HTTPS URL (defaults to this repository).
+    required: false
+  source-read-token:
+    description: Optional contents-read token for fetching this repository only.
+    required: false
+outputs:
+  refusal:
+    description: lock-drift only if successful preparation changed the committed lock; never authorizes delivery.
+    value: ${{ steps.verify.outputs.refusal }}
+  receipt:
+    description: Binding for the dependent job; not a signature or standalone authorization.
+    value: ${{ steps.verify.outputs.receipt }}
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        RD_MODULE: ${{ inputs.module }}
+        RD_TARGET: ${{ inputs.target }}
+        RD_KIND: ${{ inputs.kind }}
+        RD_SHA: ${{ inputs.git-sha || github.sha }}
+        RD_REPOSITORY: ${{ inputs.source-repository-url }}
+        RD_LOCK_SOURCE_TOKEN: ${{ inputs.source-read-token }}
+      run: node "$GITHUB_ACTION_PATH/cli.mjs" action-verify

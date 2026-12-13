@@ -11,6 +11,8 @@ elif (($#)); then
 fi
 
 OCI_ACCEPTANCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${OCI_ACCEPTANCE_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 OCI_ACCEPTANCE_REPO_ROOT="$(cd -- "${OCI_ACCEPTANCE_DIR}/../.." && pwd)"
 OCI_ACCEPTANCE_LIB="${OCI_ACCEPTANCE_DIR}/lib/oci-acceptance.sh"
 OCI_ACCEPTANCE_FIXTURE_SOURCE="${OCI_ACCEPTANCE_REPO_ROOT}/examples/oci-application-image-rush-repo"
@@ -427,8 +429,8 @@ if [[ ${profile} == package-only ]]; then
 		oci_acceptance_run_with_timeout "${mutation_timeout_seconds}" "${acceptance_log}" \
 			env DAGGER_NO_NAG=1 NO_COLOR=1 RUSH_DELIVERY_EVIDENCE_ROOT="${private_evidence}" \
 			"${OCI_ACCEPTANCE_REPO_ROOT}/github-action/rush-delivery-local" --with-scan-evidence "${fixture}" \
-			bash -c 'exec dagger --progress=logs call "$1" "$2" --repo="$3" --git-sha="$4" --deploy-env-file="$5" --source-repository-url=https://github.com/BootstrapLaboratory/rush-delivery.git --dry-run=false --application-image-provider=ghcr --scan-evidence-socket="$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" export --path="$6"' \
-			bash "${entry}" "${selection}" "${fixture}" "${OCI_ACCEPTANCE_GIT_SHA}" "${deploy_env}" "${destination}"
+			bash -c 'exec dagger -m "$7" --progress=logs call "$1" "$2" --repo="$3" --git-sha="$4" --deploy-env-file="$5" --source-repository-url=https://github.com/BootstrapLaboratory/rush-delivery.git --dry-run=false --application-image-provider=ghcr --scan-evidence-socket="$RUSH_DELIVERY_SCAN_EVIDENCE_SOCKET" export --path="$6"' \
+			bash "${entry}" "${selection}" "${fixture}" "${OCI_ACCEPTANCE_GIT_SHA}" "${deploy_env}" "${destination}" "${OCI_ACCEPTANCE_REPO_ROOT}"
 	}
 	managed_output="${OCI_ACCEPTANCE_TEMP}/managed-output"
 	acceptance_status=0
@@ -448,7 +450,7 @@ else
 	oci_acceptance_run_with_timeout \
 		"${mutation_timeout_seconds}" \
 		"${acceptance_log}" \
-		env DAGGER_NO_NAG=1 dagger --progress=logs call build-and-package-deploy-targets \
+		env DAGGER_NO_NAG=1 dagger -m "${OCI_ACCEPTANCE_REPO_ROOT}" --progress=logs call build-and-package-deploy-targets \
 		--repo="${fixture}" \
 		--ci-plan-file="${fixture}/ci/oci-plan.json" \
 		--git-sha="${OCI_ACCEPTANCE_GIT_SHA}" \
@@ -696,7 +698,7 @@ oci_acceptance_run_with_timeout \
 	bash -c 'deploy_result="$1"; shift; "$@" >"${deploy_result}"' \
 	bash \
 	"${deploy_result}" \
-	env DAGGER_NO_NAG=1 dagger --silent call --json deploy-release \
+	env DAGGER_NO_NAG=1 dagger -m "${OCI_ACCEPTANCE_REPO_ROOT}" --silent call --json deploy-release \
 	--repo="${output_directory}" \
 	--git-sha="${OCI_ACCEPTANCE_GIT_SHA}" \
 	--release-targets-json='["control-plane-api"]' \

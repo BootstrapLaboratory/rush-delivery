@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 import { registerHooks } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
-import { dag, connection } from "../../../sdk/core.js";
+import { dag, connection } from "../../../clients/dagger/core.js";
 
 registerHooks({
   resolve(specifier, context, next) {
     return specifier === "@dagger.io/dagger"
       ? {
-          url: new URL("../../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(specifier, context);
@@ -382,9 +382,9 @@ await connection(async () => {
       providers: { github: { ...provider, image_namespace: "tools-403" } },
     },
   };
-  const lines = [],
-    log = console.log;
-  console.log = (...values) => lines.push(values.join(" "));
+  const lines = [];
+  const stderr = mock.method(console, "error", (...values) => lines.push(values.join(" ")));
+  const stdout = mock.method(console, "log", () => {});
   try {
     const baseContainer = await prepareRushWorkflowContainer(repo, options);
     const install = async () =>
@@ -419,9 +419,11 @@ await connection(async () => {
         );
       }
     }
+    assert.equal(stdout.mock.callCount(), 0, "registry diagnostics must not use stdout");
     assert.ok(!lines.join("\n").includes(token));
   } finally {
-    console.log = log;
+    stderr.mock.restore();
+    stdout.mock.restore();
   }
   console.log("Rush registry control passed:", step);
 });

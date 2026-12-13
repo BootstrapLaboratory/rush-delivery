@@ -14,8 +14,9 @@ access; do not change the CI runner's user or socket permissions for this featur
 
 ## 1. Run the Complete Public Example
 
-From the Rush Delivery source checkout at the supported tag (or the approved
-candidate checkout before publication), run:
+From the Rush Delivery source checkout at the supported tag `v0.12.0`, run
+the following. To evaluate the beta candidate, first follow its
+[separate engine and lock tutorial](dagger-beta32-locks.md).
 
 ```sh
 bash test/scripts/run-rush-toolchain-engine.sh --consumer smoke

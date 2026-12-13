@@ -1,4 +1,4 @@
-import { Directory, ExistsType, type File, FileType } from "@dagger.io/dagger";
+import { Directory, ExistsType, type File } from "@dagger.io/dagger";
 
 import { parseCiPlan } from "../ci-plan/parse-ci-plan.ts";
 import {
@@ -33,15 +33,10 @@ class DaggerMetadataContractRepository implements MetadataContractRepository {
   }
 
   async isSymlink(path: string): Promise<boolean> {
-    try {
-      return (
-        (await this.repo
-          .stat(path, { doNotFollowSymlinks: true })
-          .fileType()) === FileType.Symlink
-      );
-    } catch {
-      return false;
-    }
+    return this.repo.exists(path, {
+      expectedType: ExistsType.SymlinkType,
+      doNotFollowSymlinks: true,
+    });
   }
 
   async readTextFile(path: string): Promise<string> {

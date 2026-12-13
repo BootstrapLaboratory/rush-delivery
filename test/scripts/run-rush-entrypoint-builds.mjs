@@ -9,6 +9,9 @@ import {
   worker,
 } from "./lib/rush-entrypoint-fixture.mjs";
 
+import { requireCandidateHost } from "./lib/candidate-host.mjs";
+
+requireCandidateHost();
 const f = fixture();
 try {
   f.cmd("node", [

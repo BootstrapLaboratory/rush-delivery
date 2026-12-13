@@ -108,7 +108,7 @@ export async function executePackagePlans(
 
   for (const { plan, target } of packagePlans) {
     logSubsection(`Package target: ${target}`);
-    console.log(`[package] ${target}: ${packagePlanKind(plan)}`);
+    console.error(`[package] ${target}: ${packagePlanKind(plan)}`);
 
     for (const validation of plan.validations) {
       await assertPackageValidation(
@@ -191,7 +191,7 @@ export async function executePackagePlans(
           target,
         })),
         () => preflightApplicationImageProvider(provider),
-        () => console.log(OCI_PUBLICATION_BOUNDARY_MESSAGE),
+        () => console.error(OCI_PUBLICATION_BOUNDARY_MESSAGE),
       );
 
   for (const { result, target } of ociResults) {

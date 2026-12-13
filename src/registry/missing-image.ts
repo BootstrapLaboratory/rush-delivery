@@ -13,7 +13,14 @@ export function isMissingRegistryImage(
   const wrapper = cause.match(
     /^failed to resolve image "([^"]+)" \(platform: "[^"]+"\): /u,
   );
-  if (wrapper?.[1] === ref) cause = cause.slice(wrapper[0].length);
+  if (wrapper?.[1] === ref) {
+    // beta.32 appends trace and span IDs to resolver errors. Strip only this
+    // terminal metadata; the remaining cause must still prove a tag miss.
+    cause = cause.slice(wrapper[0].length).replace(
+      / \[traceparent:[0-9a-f]{32}-[0-9a-f]{16}\]$/u,
+      "",
+    );
+  }
   const metadataPrefix = `failed to resolve source metadata for ${ref}: `;
   if (cause.startsWith(metadataPrefix))
     cause = cause.slice(metadataPrefix.length);

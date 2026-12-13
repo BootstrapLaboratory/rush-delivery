@@ -1,4 +1,3 @@
-/sdk
 /.env
 /**/node_modules
 /**/.pnpm-store/**

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { registerHooks } from "node:module";
-import { connection, dag } from "../../sdk/core.js";
+import { connection, dag } from "../../clients/dagger/core.js";
 import { fixture, root } from "./lib/rush-entrypoint-fixture.mjs";
 
 // Host execution uses the bundled SDK instead of the module runtime's alias.
@@ -14,7 +14,7 @@ registerHooks({
   resolve(specifier, context, next) {
     return specifier === "@dagger.io/dagger"
       ? {
-          url: new URL("../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(specifier, context);

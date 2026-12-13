@@ -5,7 +5,7 @@ import path from "node:path";
 import { writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { registerHooks } from "node:module";
-import { connection, dag } from "../../../sdk/core.js";
+import { connection, dag } from "../../../clients/dagger/core.js";
 import {
   prepareConsumer,
   fingerprint,
@@ -17,7 +17,7 @@ registerHooks({
   resolve(specifier, context, next) {
     return specifier === "@dagger.io/dagger"
       ? {
-          url: new URL("../../../sdk/core.js", import.meta.url).href,
+          url: new URL("../../../clients/dagger/core.js", import.meta.url).href,
           shortCircuit: true,
         }
       : next(specifier, context);

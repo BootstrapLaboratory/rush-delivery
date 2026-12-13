@@ -2,6 +2,8 @@
 set -euo pipefail
 
 LOCAL_SOURCE_ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${LOCAL_SOURCE_ENGINE_DIR}/lib/candidate-engine.sh"
+rd_require_candidate
 LOCAL_SOURCE_REPO_ROOT="$(cd "${LOCAL_SOURCE_ENGINE_DIR}/../.." && pwd)"
 LOCAL_SOURCE_FIXTURE="${LOCAL_SOURCE_REPO_ROOT}/test/fixtures/local-source-repo"
 LOCAL_SOURCE_TEMP_DIR="$(mktemp -d)"
@@ -40,7 +42,7 @@ generated_shell="$({
 directory_shell="${generated_shell%%$'\n'*}"
 
 excluded="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | exists packages/excluded/node_modules/drop.txt"
 } 2>&1)"
 [[ ${excluded} == *false* ]] || {
@@ -49,7 +51,7 @@ excluded="$({
 }
 
 included="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | file packages/required/node_modules/keep.txt | contents"
 } 2>&1)"
 [[ ${included} == *'required generated tool'* ]] || {
@@ -58,7 +60,7 @@ included="$({
 }
 
 git_retained="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${directory_shell}
 \$repo | directory .git | entries"
 } 2>&1)"
 [[ ${git_retained} == *HEAD* && ${git_retained} == *refs/* ]] || {
@@ -67,7 +69,7 @@ git_retained="$({
 }
 
 release_result="$({
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${generated_shell}"
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "${generated_shell}"
 } 2>&1)"
 [[ ${release_result} == *'"skipped": true'* ]] || {
 	printf '%s\n' "${release_result}" >&2
@@ -76,7 +78,7 @@ release_result="$({
 
 mandatory_failure="$({
 	mandatory_directory_shell="${directory_shell%)} --exclude='.git')"
-	DAGGER_NO_NAG=1 dagger --silent shell -m "${LOCAL_SOURCE_REPO_ROOT}" -c "
+	DAGGER_NO_NAG=1 dagger --silent -m "${LOCAL_SOURCE_REPO_ROOT}" -c "
 ${mandatory_directory_shell}
 local-source --repo=\$repo | release-packages --dry-run=true
 " 2>&1

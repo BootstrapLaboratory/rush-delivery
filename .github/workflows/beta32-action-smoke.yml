@@ -1,0 +1,166 @@
+name: Exact-SHA beta consumer Action
+on:
+  workflow_dispatch:
+    inputs:
+      framework_sha:
+        description: Full reviewed framework SHA; must match the dispatched revision.
+        type: string
+        required: true
+      fixture_repository:
+        description: Pre-provisioned public synthetic GitHub consumer, owner/repo.
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      framework_sha:
+        type: string
+        required: true
+      fixture_repository:
+        description: Public GitHub owner/repo containing the two synthetic commits. Omit when called by the fixture repository itself.
+        type: string
+        default: ''
+permissions:
+  contents: read
+env:
+  FRAMEWORK_SHA: ${{ inputs.framework_sha }}
+  MODULE: github.com/BootstrapLaboratory/rush-delivery@${{ inputs.framework_sha }}
+  FIXTURE_URL: ${{ inputs.fixture_repository && format('https://github.com/{0}.git', inputs.fixture_repository) || '' }}
+  DAGGER_LEAVE_OLD_ENGINE: 'true'
+  DAGGER_NO_NAG: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      receipt: ${{ steps.check.outputs.receipt }}
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: BootstrapLaboratory/rush-delivery
+          ref: ${{ inputs.framework_sha }}
+          path: framework
+          persist-credentials: false
+      - &setup
+        id: fixture
+        uses: ./framework/.github/actions/beta-lock-runner
+      - id: check
+        uses: ./framework/verify-lock
+        with:
+          module: ${{ env.MODULE }}
+          git-sha: ${{ steps.fixture.outputs.complete }}
+          target: control-plane-api
+          source-repository-url: ${{ env.FIXTURE_URL }}
+      - shell: bash
+        env:
+          RECEIPT: ${{ steps.check.outputs.receipt }}
+        run: test "${#RECEIPT}" = 64
+
+  protected:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - id: delivery
+        uses: ./framework
+        with:
+          require-verified-lock: 'true'
+          verified-lock: ${{ needs.verify.outputs.receipt }}
+          module: ${{ env.MODULE }}
+          source-repository-url: ${{ env.FIXTURE_URL }}
+          git-sha: ${{ steps.fixture.outputs.complete }}
+          event-name: workflow_call
+          force-targets-json: '["control-plane-api"]'
+          application-image-provider: off
+          include-github-env: 'false'
+          source-auth-token-env: ''
+          docker-socket: ''
+          dry-run: 'true'
+      - &assert_delivery
+        shell: bash
+        env:
+          RESULT: ${{ steps.delivery.outputs.output }}
+          LOCK_HASH: ${{ steps.delivery.outputs.consumer-lock-sha256 }}
+          EXPECTED: ${{ steps.fixture.outputs.lock-hash }}
+        run: |
+          set -euo pipefail
+          test "$LOCK_HASH" = "$EXPECTED"
+          node -e 'const r=JSON.parse(process.env.RESULT), t=r.results?.[0]; if(r.dryRun!==true || r.results.length!==1 || t?.target!=="control-plane-api" || t.status!=="success" || t.artifactKind!=="oci_image" || t.artifactReference!==undefined) process.exit(1)'
+
+  ordinary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - id: delivery
+        uses: ./framework
+        with:
+          module: ${{ env.MODULE }}
+          source-repository-url: ${{ env.FIXTURE_URL }}
+          git-sha: ${{ steps.fixture.outputs.complete }}
+          event-name: workflow_call
+          force-targets-json: '["control-plane-api"]'
+          include-github-env: 'false'
+          source-auth-token-env: ''
+          docker-socket: ''
+      - *assert_delivery
+
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - id: delivery
+        uses: ./framework
+        with:
+          module: ${{ env.MODULE }}
+          source-mode: local_copy
+          repo: ${{ runner.temp }}/expected-lock-consumer
+          git-sha: ${{ steps.fixture.outputs.complete }}
+          event-name: workflow_call
+          force-targets-json: '["control-plane-api"]'
+          include-github-env: 'false'
+          docker-socket: ''
+      - *assert_delivery
+      - run: test -z "$(git -C "$RUNNER_TEMP/expected-lock-consumer" status --porcelain)"
+
+  drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      receipt: ${{ steps.check.outputs.receipt }}
+    steps:
+      - *checkout
+      - *setup
+      - id: check
+        uses: ./framework/verify-lock
+        continue-on-error: true
+        with:
+          module: ${{ env.MODULE }}
+          git-sha: ${{ steps.fixture.outputs.drift }}
+          target: control-plane-api
+          source-repository-url: ${{ env.FIXTURE_URL }}
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          REFUSAL: ${{ steps.check.outputs.refusal }}
+          RECEIPT: ${{ steps.check.outputs.receipt }}
+        run: test "$OUTCOME" = failure && test "$REFUSAL" = lock-drift && test -z "$RECEIPT"
+  forbidden:
+    needs: drift
+    if: ${{ needs.drift.outputs.receipt != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
+  audit:
+    needs: [verify, protected, ordinary, local, drift, forbidden]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: node -e 'const r=JSON.parse(process.env.RESULTS); for(const k of Object.keys(r)) if(r[k].result!==(k==="forbidden"?"skipped":"success")) process.exit(1)'
