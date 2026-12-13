@@ -1,19 +1,18 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
-Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 3: 5/5 on the integrated beta.32 feature branch; the released
-v0.21.12 pair remains at 4/5.** The
+Status: **Phases 1–7 complete on the feature branch; Phase 8 not started.** Phase 3 is 5/5 on
+the integrated beta.32 pair; the v0.12.0 baseline on Dagger v0.21.12
+remains at 4/5. The
 [integration qualification](completed/2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
-passed locally and on GitHub at `88c8e86`. The next open phase is
-[Phase 4](#phase-4--implement-metadata-and-service-orchestration); it has not started. See the
-[real endpoint results and exit criterion](#real-endpoint-results-and-exit-criterion).
+passed locally and on GitHub at `88c8e86`. See the
+[Phase 7 review](#phase-7--documentation-compatibility-and-independent-review)
+for the local release candidate and its checks.
 The project/operator owns the supplied engine's isolation policy; no dedicated
-engine is required by Rush Delivery. No product implementation or release.
+engine is required by Rush Delivery. The candidate is not a published release.
 Baseline:
 Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
-Dagger CLI **and** engine `v0.21.12`. Proposed release: **v0.13.0**, an
-opt-in minor feature; confirm the next available minor with the owner before
-preparing versioned files. Do not edit the released tag.
+Dagger CLI **and** engine `v0.21.12`. Owner-confirmed candidate: **v0.13.0**.
+The feature is opt-in; the new CLI/engine pair applies to every upgrader.
 
 ## What must work
 
@@ -1156,13 +1155,13 @@ on the client's source, credentials, or private test totals.
 **Model: GPT-6.2 Sol, high reasoning** for docs; **GPT-6.2 Astra, high
 reasoning, fresh reviewer** for implementation/security sign-off.
 
-- [ ] Follow [versioned docs procedure](../docs/development.md): freeze the
+- [x] Follow [versioned docs procedure](../docs/development.md): freeze the
   latest released docs/sidebar **before editing root docs**. Preserve prior
   versioned schemas, launcher checksums and docs. Confirm minor version,
   create the new schema snapshot/IDs, update exact refs/defaults, launcher
   checksums if applicable and both sites per [v0.12.0 precedent](completed/2026-12-11-1026_SUPPORT_UNPRIVILEGED_RUSH_PROJECT_EXECUTION.md).
   No incidental Rush, Dagger or unrelated dependency upgrade.
-- [ ] Deliver one runnable start-to-finish tutorial from clean checkout and
+- [x] Deliver one runnable start-to-finish tutorial from clean checkout and
   a production guide: metadata, PG role/DB initialization, Redis, service
   readiness, approved OCI capabilities/limits, provider-off selection,
   failure/recovery, safe log disposal, cancellation, trusted vs untrusted
@@ -1179,12 +1178,59 @@ reasoning, fresh reviewer** for implementation/security sign-off.
   classification, API filtering or daemon-level isolation); include the
   separate operator checklist for clients requiring an exclusive engine.
   Do not prescribe a VM, nested daemon or a CI vendor.
-- [ ] Check examples/schema/links using [documentation tests](../test/documentation-contract.test.ts),
+- [x] Check examples/schema/links using [documentation tests](../test/documentation-contract.test.ts),
   `npm run site:check`, `npm run site:build` and `npm run site:docusaurus:check`.
   Actually execute tutorial commands on the proposed candidate, including
   a failure. Compare against v0.12.0 on clean non-opt-in fixtures. Independent
   reviewer checks each invariant against evidence, records findings by
   severity, and rechecks fixes before recommending release.
+
+### Phase 7 evidence and independent review (2026-12-13 UTC)
+
+- Runtime/security fixes: `b7dcb50`. Candidate contracts and guides: `925ca1b`.
+  The prior documentation/sidebar freeze at `72ffa27` is unchanged. The v0.12.0
+  schema bytes still match the tag. The new snapshot contains all eleven root
+  schemas with only versioned IDs changed. The launcher bytes have SHA-256
+  `e77b153a020b715e83ee550788af60f596acc7ffb9bbfe5dbcf2a7abdfcca8e8`;
+  the versioned checksum is local, **not** proof of an uploaded asset.
+- [Tutorial](../docs/tutorial/managed-test-services.md),
+  [operator guide](../docs/managed-test-services.md) and
+  [upgrade and rollback](../docs/upgrade-v0.13.0.md) are in both site trees.
+- Fresh independent implementation/security review, including a recheck:
+
+  | Severity | Finding | Disposition |
+  | --- | --- | --- |
+  | High | A selected Build projection could supply the test endpoint or invocation ID outside the test step. | Check declared projection and protected names before resolving Build env when a profile is active. Unit and real combined-method negatives include map outputs for endpoint, invocation ID and test URL. No check on the legacy path. |
+  | Medium | Equivalent local preload tags could require contradictory pins. | Reject duplicates after expanding official-image shorthand; regression covers short, library and fully qualified spellings. |
+  | Medium | An acceptance debug path could print matching text from a private receipt; parser or assertion details could reach stderr. | Removed debug replay. Only internally constructed scenario/stage diagnostics can expand the public refusal; unexpected errors get a fixed message. |
+  | Low | Workload/helper no-socket assertion checked the prototype path but not the managed path. | The probe now checks both, including `/run/rush-delivery-test-engine.sock`. |
+
+  The reviewer checked the fixes and found no remaining security blocker to
+  **qualification**. This is not authorization to release.
+- Compatibility control: the same clean, non-opt-in synthetic managed consumer at
+  `ce52fe52670b47fa5cc30c1b6ff0db13c5eebc12` ran the actual provider-off combined
+  method using the tagged v0.12.0 module/CLI+engine v0.21.12 and the local
+  candidate/pinned beta pair. Both left the checkout clean and exported
+  **byte-identical** planned manifests for the consumer SHA. This is not a claim
+  that runtime pins or lock preparation are interchangeable.
+- Provider-off tutorial matrix: all 11 scenarios passed (691 s), including the
+  full/warm Rush selection, skip with zero pytest exit status, missing suite,
+  disjoint/empty plans, PG/Redis-only, and standalone controls. Separately, on
+  committed candidate `925ca1b` the tutorial's direct Bash block ran verbatim
+  on clean consumer `607f2220edc2fa69b4b7e437085f3500ddae8c99`: metadata
+  validation, explicitly granted real Unix API, both mandatory suites, and
+  `jq` validation of the 11 planned artifacts against the plan and consumer
+  SHA. Omitting just the grant for the socket failed without an export.
+- The public-method engine regression passed: unauthorized/missing socket,
+  three projection refusals, concurrent and warm tests, CLI loss and bounded
+  service reap, partial startup and invalid YAML with no private canary in
+  progress. The two job-local Dagger engines and their state volumes were
+  disposable; no prune, modification or deletion of the supplied test engine.
+- Final candidate: `npm run typecheck`, `npm test` (539 passed, zero skips),
+  `npm run site:check`, `npm run site:build` and `npm run site:docusaurus:check`
+  passed. Run commands that regenerate the same docs tree **sequentially**:
+  a concurrent pretest/site run raced on generated files; both passed when
+  repeated serially. Phase 7 did not run hosted jobs, push, tag or publish.
 
 ## Phase 8 — Qualification, publication and English client handoff
 
