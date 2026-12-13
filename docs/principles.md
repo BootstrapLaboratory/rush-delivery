@@ -17,7 +17,13 @@ connects the existing Rush workflow to those outcomes. It supports the full
 path from source to delivery without requiring every project to take every
 step.
 
-Four principles follow:
+**Security comes first.** This applies to both the system we design and the
+instructions we give its operators. Before granting a capability, ask whose
+code will use it, what it can reach, and who else could be affected. Grant
+only the access the job needs. Show the safe path first, and explain the
+consequences of a dangerous grant *before* asking anyone to make it.
+
+With that constraint, three principles guide how we build Rush Delivery:
 
 1. **Declare the delivery process; reuse the project’s commands.** The
    repository describes its delivery targets, what each target produces, and
@@ -32,11 +38,6 @@ Four principles follow:
    Publishing a package, distributing an image, and deploying a managed
    service are different outcomes. The team declares which one it intends.
    Publishing an artifact does not, by itself, mean deploying it.
-4. **Treat security as a first-order requirement in design and documentation.**
-   Before adding a capability, ask who will run the code, what it can reach
-   and who else could be affected. Choose the least authority that gets the
-   job done. A guide is part of that design: show the safe path first, and
-   explain any dangerous grant *before* asking the reader to make it.
 
 In one line: **Keep Rush as Rush. Let the project declare what delivery means.
 Use Dagger to run it portably.**
