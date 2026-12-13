@@ -4,14 +4,15 @@ Base: `0ede2ba`. Decision experiment only: no tag, release, push or live consume
 
 - [x] Check the actual consumer CLI, module discovery and TypeScript SDK on a cold engine. Compare legacy ingress with the native v1 module format. Verify ping and self-check.
 - [x] Run host contracts and type checking with generated candidate bindings; verify a clean Git archive inside Dagger. Validate both documentation sites.
-- [ ] Qualify the launcher, remote module, Action, provider-off, managed and package-only package, security gates, disposable test socket and private synthetic OCI/sign/readback/deploy paths. Keep unavailable remote/release checks separate from local evidence.
+- [x] Qualify the launcher, remote module, Action, provider-off, managed and package-only package, security gates, disposable test socket and private synthetic OCI/sign/readback/deploy paths. Keep unavailable remote/release checks separate from local evidence.
 - [x] Document precise blockers, migrations required and go/no-go. Never substitute unit success or the standalone socket probe for an actual consumer call.
 
 All beta CLI invocations (including help) must use an explicit isolated engine and leave-old-engines protection. Verify the stable engine ID and volume after cleanup. Stop for owner review before changing a public invocation contract or widening permissions.
 
 The [integration decision and exact-SHA gates](2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
-supersede the initial spike as evidence for the feature branch. The results
-below still describe the original experiment, not the integrated runtime.
+supersede the initial spike as evidence for the feature branch. The integrated
+code (`88c8e86`) passed all four hosted gates on 2026-12-13; no release was
+made. The results below describe the original experiment, not the integrated runtime.
 
 ## Initial decision record — do not promote beta.32 to the supported default
 
@@ -36,7 +37,7 @@ client-hosted Actions jobs are needed to reproduce it.
 
 Final local verification (code commit `00512df`): direct `npm test` **503 passed, 0 failed, 0 skipped**; clean archive self-check **passed**, including frozen install, both TypeScript compilations and the framework suite. Astro and Docusaurus checks **passed**. The fixed filesystem harness completed actual synthetic Deploy, Action preparation, changed-selection refusal before Build and invalid-contract refusal before Detect. This devcontainer runs the CLI as root; project process UID and non-root CLI host coverage are different. The candidate engine and its scratch volume were removed. The stable engine ID, start time and volume were unchanged across this experiment; the labelled container/network/volume probe inventory was empty.
 
-1. Follow the [isolated engine safeguards](2026-12-11-2202_SCOPE_DISPOSABLE_SERVICES_TO_MANAGED_RUSH_TEST.md) **before the first CLI invocation**. Use this branch, a unique engine and volume, no release credentials, and no global engine cleanup. Never use an existing client's source or a shared release registry.
+1. Follow the [isolated engine safeguards](../2026-12-11-2202_SCOPE_DISPOSABLE_SERVICES_TO_MANAGED_RUSH_TEST.md) **before the first CLI invocation**. Use this branch, a unique engine and volume, no release credentials, and no global engine cleanup. Never use an existing client's source or a shared release registry.
 2. From the candidate checkout run `yarn install --frozen-lockfile`, `npm run typecheck`, `npm test`, `npm run self-check:clean`, `npm run test:dagger-security-engine`, `npm run test:oci-preparation` and `bash test/scripts/run-filesystem-evidence-engine.sh`. Cap local concurrency on a PID-limited devcontainer; a resource error is not a product test result.
 3. Run `node test/scripts/run-rush-consumer-engine.mjs smoke` (repeat from an ordinary non-root CLI host before promotion). This creates the synthetic mixed checkout, fingerprints it before the public calls and checks it after export. Its expected result is success **without** changing the fingerprint. Do not ignore/delete `dagger.lock`, substitute `git diff` alone (misses untracked files), or update the expected fingerprint.
 4. Investigate whether the beta can keep lock resolution and storage outside the consumer tree for **both** direct callers and wrappers, without changing `--repo=.` semantics, dependency pins, source bounds or secret scope. A scratch working directory in a custom launcher alone does not establish compatibility of the documented direct call. If the requirement must change, obtain a separate contract decision and describe the migration before a release.

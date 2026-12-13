@@ -1,10 +1,11 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
 Status: **Phase 1 complete: baseline reproduced and both customer decisions confirmed.
-Phase 3: 4/5 on the released v0.21.12 pair; 5/5 locally on the integrated
-beta.32 feature candidate. Phase 4 has not started: see the
-[integration qualification](2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
-for the remaining promotion gate.** See the
+Phase 3: 5/5 on the integrated beta.32 feature branch; the released
+v0.21.12 pair remains at 4/5.** The
+[integration qualification](completed/2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
+passed locally and on GitHub at `88c8e86`. The next open phase is
+[Phase 4](#phase-4--implement-metadata-and-service-orchestration); it has not started. See the
 [real endpoint results and exit criterion](#real-endpoint-results-and-exit-criterion).
 The project/operator owns the supplied engine's isolation policy; no dedicated
 engine is required by Rush Delivery. No product implementation or release.
