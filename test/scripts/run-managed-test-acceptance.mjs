@@ -24,7 +24,7 @@ assert.equal(argv[0], "--test-engine-socket");
 const socket = argv[1],
   mode = argv[2] ?? "matrix";
 assert(
-  ["matrix", "smoke", "live"].includes(mode) &&
+  ["matrix", "smoke", "live", "legacy-controls"].includes(mode) &&
     path.isAbsolute(socket) &&
     fs.statSync(socket).isSocket(),
 );
@@ -98,7 +98,10 @@ function verifyManifest(dest, sha, expected) {
       "utf8",
     ),
   );
-  assert.equal(manifest.schema_version, "rush-delivery-package-manifest/v2");
+  assert.equal(
+    manifest.schema_version,
+    expected.length ? "rush-delivery-package-manifest/v2" : undefined,
+  );
   assert.deepEqual(
     Object.keys(manifest.artifacts).sort(),
     [...expected].sort(),
@@ -366,7 +369,7 @@ try {
       expected: liveRoots,
       live: liveFixture,
     });
-  } else {
+  } else if (mode !== "legacy-controls") {
     await run("missing-socket", { deny: SAFE_PREREQUISITE, withSocket: false });
     await run("full-provider-off");
     if (mode === "matrix") {
@@ -384,33 +387,41 @@ try {
         deny: "rush-test (test: coordinator)",
         marker: "RD_PHASE6_MISSING_SUITE",
       });
-      f.write("ci/fault", "none\n");
-      const profile = parse(f.read(f.profilePath));
-      delete profile.profiles["managed-integration"].docker_engine;
-      // A deliberately different plan exercises the DB/Redis profile alone.
-      f.write(f.profilePath, stringify(profile));
-      const plan = JSON.parse(f.read("ci/managed-plan.json"));
-      f.writeJson("ci/services-plan.json", {
-        ...plan,
-        deploy_targets: roots.slice(0, 4),
-      });
-      f.commit();
-      await run("services-only", {
-        plan: "services",
-        expected: roots.slice(0, 4),
-        withSocket: false,
-        legacy: true,
-      });
-      fs.unlinkSync(path.join(f.repo, "ci/profile-required"));
-      f.commit();
-      await run("disjoint", {
-        plan: "legacy",
-        expected: ["unselected"],
-        enable: false,
-        legacy: true,
-      });
-      await run("empty", { plan: "empty", expected: [], legacy: true });
     }
+  }
+  if (mode === "matrix" || mode === "legacy-controls") {
+    f.write("ci/fault", "none\n");
+    const profile = parse(f.read(f.profilePath));
+    delete profile.profiles["managed-integration"].docker_engine;
+    // A deliberately different plan exercises the DB/Redis profile alone.
+    f.write(f.profilePath, stringify(profile));
+    const plan = JSON.parse(f.read("ci/managed-plan.json"));
+    f.writeJson("ci/services-plan.json", {
+      ...plan,
+      deploy_targets: roots.slice(0, 4),
+    });
+    f.commit();
+    await run("services-only", {
+      plan: "services",
+      expected: roots.slice(0, 4),
+      withSocket: false,
+      legacy: true,
+    });
+    fs.unlinkSync(path.join(f.repo, "ci/profile-required"));
+    f.commit();
+    await run("disjoint", {
+      plan: "legacy",
+      expected: ["unselected"],
+      enable: false,
+      legacy: true,
+    });
+    await run("empty", { plan: "empty", expected: [], legacy: true });
+    await run("standalone-package", {
+      entry: "package-deploy-targets",
+      plan: "partial",
+      expected: ["oci-attached"],
+      legacy: true,
+    });
   }
   console.log(
     JSON.stringify({
