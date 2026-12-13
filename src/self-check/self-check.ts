@@ -5,7 +5,7 @@ import { logSection } from "../logging/sections.ts";
 const WORKDIR = "/workspace";
 const SELF_CHECK_IMAGE = "node:24-bookworm-slim";
 const SELF_CHECK_INSTALL_COMMAND =
-  "apt-get update && apt-get install -y ca-certificates git";
+  "apt-get update && apt-get install -y ca-certificates git python3";
 
 export async function selfCheck(moduleSource: Directory): Promise<string> {
   logSection("Rush delivery self-check");

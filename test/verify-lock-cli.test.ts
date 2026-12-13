@@ -79,7 +79,10 @@ GIT_ALLOW_PROTOCOL=file exec '${gitBin}' -c 'url.file://${repo}.insteadOf=${repo
     { mode: 0o755 },
   );
   const env = {
-    ...process.env,
+    // This fake job has its own transport, tools and credentials. Do not copy
+    // the outer self-check's engine session into a purportedly fresh job.
+    // The negative controls below introduce forbidden overrides deliberately.
+    HOME: temp,
     PATH: bin + ":" + process.env.PATH,
     GITHUB_REPOSITORY: "example/consumer",
     RD_MODULE: module,
