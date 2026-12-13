@@ -209,6 +209,7 @@ const assert=require("node:assert/strict"),crypto=require("node:crypto"),fs=requ
     expected,
     { sink = true, broken = false, same = false } = {},
   ) {
+    const observed = runs.length;
     const dest = path.join(f.scratch, "out-" + id),
       r = sink ? startReceiver(f.repo, privateRoot) : undefined;
     if (r) {
@@ -268,6 +269,28 @@ const assert=require("node:assert/strict"),crypto=require("node:crypto"),fs=requ
       }
       const trace = String(output.stdout) + String(output.stderr);
       checkBytes(trace);
+      if (rc !== 0) {
+        const stage = [
+          "service-prepare",
+          "service-start",
+          "engine-readiness",
+          "rush-test",
+          "prepare",
+          "service-cleanup",
+        ].find((s) => trace.includes("Managed test gate failed: " + s));
+        console.log(
+          "Controlled failure " +
+            id +
+            ": stage=" +
+            (stage ?? "other") +
+            ", project observations=" +
+            (runs.length - observed) +
+            ", sink requests refused=" +
+            refusedRequests +
+            ", reported diagnostics refusal=" +
+            trace.includes("diagnostics-unavailable"),
+        );
+      }
       assert(!trace.includes("never-print-response"));
       if (same) {
         assert(

@@ -306,7 +306,6 @@ export async function executeGate(
           ...quiet,
           expect: Exit.Any,
           stdin: testWrapper,
-          redirectStderr: "/dev/null",
         },
       )
       .sync();
