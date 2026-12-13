@@ -194,7 +194,7 @@ try {
     for (const r of results) if (r.status === "rejected") throw r.reason;
     assert.equal(seen.size, 2);
     fail = true;
-    await run("warm", flags, "Managed test gate failed: rush-test.");
+    await run("warm", flags, "Managed test gate failed: rush-test");
     assert.equal(seen.size, 3);
     console.log(
       "Public managed gate: permission, missing socket, concurrent live tests, isolated verify and warm refusal passed.",

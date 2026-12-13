@@ -203,6 +203,11 @@ packaged workspace once.
 
 Use it when a split workflow needs build and package together but deploy later.
 
+On the candidate module, an authorized test-service profile can optionally
+send failed Rush operation logs to a dedicated private receiver. See
+[private test diagnostics](private-test-diagnostics.md) for socket setup,
+limits and retention.
+
 ```sh
 dagger -m "$RUSH_DELIVERY_MODULE" call build-and-package-deploy-targets \
   --repo=. \

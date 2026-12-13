@@ -183,7 +183,8 @@ async function invoke(
           const __arg_scanEvidenceSocket = args["scanEvidenceSocket"] === undefined || args["scanEvidenceSocket"] === null ? args["scanEvidenceSocket"] : __loadCoreObject(args["scanEvidenceSocket"], "Socket")
           const __arg_allowTestServices = args["allowTestServices"]
           const __arg_testEngineSocket = args["testEngineSocket"] === undefined || args["testEngineSocket"] === null ? args["testEngineSocket"] : __loadCoreObject(args["testEngineSocket"], "Socket")
-          const __result = await __parent.buildAndPackageDeployTargets(__arg_repo, __arg_ciPlanFile, __arg_artifactPrefix, __arg_deployEnvFile, __arg_dryRun, __arg_gitSha, __arg_sourceRepositoryUrl, __arg_applicationImageProvider, __arg_scanEvidenceSocket, __arg_allowTestServices, __arg_testEngineSocket)
+          const __arg_testDiagnosticsSocket = args["testDiagnosticsSocket"] === undefined || args["testDiagnosticsSocket"] === null ? args["testDiagnosticsSocket"] : __loadCoreObject(args["testDiagnosticsSocket"], "Socket")
+          const __result = await __parent.buildAndPackageDeployTargets(__arg_repo, __arg_ciPlanFile, __arg_artifactPrefix, __arg_deployEnvFile, __arg_dryRun, __arg_gitSha, __arg_sourceRepositoryUrl, __arg_applicationImageProvider, __arg_scanEvidenceSocket, __arg_allowTestServices, __arg_testEngineSocket, __arg_testDiagnosticsSocket)
           return await (__result).id()
         }
 

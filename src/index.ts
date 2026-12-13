@@ -173,6 +173,7 @@ export class RushDelivery {
     scanEvidenceSocket?: Socket,
     allowTestServices: boolean = false,
     testEngineSocket?: Socket,
+    testDiagnosticsSocket?: Socket,
   ): Promise<Directory> {
     let profiles: Record<string, Profile> | undefined;
     await assertManagedCiPlan(repo, ciPlanFile, (value) => {
@@ -184,6 +185,18 @@ export class RushDelivery {
       allowTestServices,
       !!testEngineSocket,
     );
+    if (profile && testDiagnosticsSocket) {
+      const sink = await testDiagnosticsSocket.id();
+      if (
+        (profile.docker_engine &&
+          testEngineSocket &&
+          (await testEngineSocket.id()) === sink) ||
+        (scanEvidenceSocket && (await scanEvidenceSocket.id()) === sink)
+      )
+        throw new Error(
+          "Private test diagnostics require a separate operator socket.",
+        );
+    }
 
     return buildAndPackageDeployTargets(
       repo,
@@ -199,6 +212,7 @@ export class RushDelivery {
         ? {
             profile,
             socket: profile.docker_engine ? testEngineSocket : undefined,
+            diagnostics: testDiagnosticsSocket,
           }
         : undefined,
     );

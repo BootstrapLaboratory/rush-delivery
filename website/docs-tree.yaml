@@ -12,6 +12,9 @@ items:
   - title: Entrypoints
     source: ../docs/entrypoints.md
     slug: entrypoints
+  - title: Private Test Diagnostics (Candidate)
+    source: ../docs/private-test-diagnostics.md
+    slug: private-test-diagnostics
   - title: Workflow Guide
     source: ../docs/workflows.md
     slug: workflows

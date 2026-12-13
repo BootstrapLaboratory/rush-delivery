@@ -16,8 +16,11 @@ import {
 } from "@dagger.io/dagger";
 import type { Profile, TestService } from "./profile.ts";
 import type { RushCommandStep } from "../rush/rush-command-plan.ts";
+import { parseRushProjects } from "../metadata/rush-projects.ts";
+import { EVIDENCE_HELPER } from "../application-images/evidence-hash.ts";
+import { maxPackages, safeName } from "./diagnostic-protocol.mjs";
 
-export type Gate = { profile: Profile; socket?: Socket };
+export type Gate = { profile: Profile; socket?: Socket; diagnostics?: Socket };
 const socketPath = "/run/rush-delivery-test-engine.sock";
 const quiet = { expand: false, disableDaggerInDagger: true } as const;
 
@@ -27,6 +30,91 @@ const imageProbe = readFileSync(
   new URL("./inspect-images.mjs", import.meta.url),
   "utf8",
 );
+const testWrapper = readFileSync(
+  new URL("./run-test.cjs", import.meta.url),
+  "utf8",
+);
+
+async function reportFailure(
+  clean: Container,
+  run: Container,
+  catalog: ReturnType<typeof parseRushProjects>,
+  id: string,
+  diagnostics?: Socket,
+) {
+  let reason = "rush-test";
+  try {
+    const raw = await run.stdout();
+    const ids: unknown = JSON.parse(raw || "[]");
+    if (
+      !Array.isArray(ids) ||
+      ids.length > maxPackages + 1 ||
+      !ids.every((i) => Number.isSafeInteger(i) && i >= 0 && i < catalog.length)
+    )
+      throw Error();
+    const projects = Array.from(new Set<number>(ids))
+      .slice(0, maxPackages)
+      .map((i) => catalog[i]);
+    if (projects.length)
+      reason +=
+        " (test: " + projects.map((p) => p.packageName).join(", ") + ")";
+    if (diagnostics) {
+      // Separate pinned image, immutable snapshots, no source execution,
+      // services, build env or credentials. Only this process gets the sink.
+      const helpers = dag
+        .currentModule()
+        .source()
+        .directory("src/test-services");
+      const helper = dag
+        .container()
+        .from(EVIDENCE_HELPER)
+        .withMountedDirectory("/before", clean.directory("/workspace"), {
+          readOnly: true,
+        })
+        .withMountedDirectory("/after", run.directory("/workspace"), {
+          readOnly: true,
+        })
+        .withMountedFile(
+          "/helper/collect-diagnostics.mjs",
+          helpers.file("collect-diagnostics.mjs"),
+        )
+        .withMountedFile(
+          "/helper/diagnostic-protocol.mjs",
+          helpers.file("diagnostic-protocol.mjs"),
+        )
+        .withMountedSecret(
+          "/catalog.json",
+          dag.setSecret(
+            "rush-test-catalog-" + id,
+            JSON.stringify({
+              projects,
+              run: id,
+              limited: ids.length > maxPackages,
+            }),
+          ),
+        )
+        .withUnixSocket("/diagnostics.sock", diagnostics)
+        .withExec(["node", "/helper/collect-diagnostics.mjs"], {
+          ...quiet,
+          expect: Exit.Any,
+        });
+      const received = await bounded(
+        (async () => {
+          const done = await helper.sync();
+          return (
+            (await done.exitCode()) === 0 &&
+            (await done.stdout()) === "RD_PRIVATE_DIAGNOSTICS_ACCEPTED"
+          );
+        })(),
+        20,
+      );
+      if (!received) throw Error();
+    }
+  } catch {
+    if (diagnostics) reason += "; diagnostics-unavailable";
+  }
+  return reason;
+}
 
 async function makeService(
   repo: Directory,
@@ -198,20 +286,32 @@ export async function executeGate(
       );
     }
     stage = "rush-test";
+    const catalog = parseRushProjects(
+      await repo.file("rush.json").contents(),
+    ).filter((p) => safeName(p.packageName));
     const run = await test
+      .withNewFile(
+        "/tmp/rd-catalog-" + id + ".json",
+        JSON.stringify(catalog.map(({ packageName }) => ({ packageName }))),
+      )
       .withExec(
         [
-          "/bin/sh",
-          "-c",
-          'umask 077; exec "$@" >/dev/null 2>&1',
-          "test",
           step.command,
+          "--input-type=commonjs",
+          "-",
+          "/tmp/rd-catalog-" + id + ".json",
           ...step.args,
         ],
-        { ...quiet, expect: Exit.Any },
+        {
+          ...quiet,
+          expect: Exit.Any,
+          stdin: testWrapper,
+          redirectStderr: "/dev/null",
+        },
       )
       .sync();
-    if ((await run.exitCode()) !== 0) throw Error();
+    if ((await run.exitCode()) !== 0)
+      failure = await reportFailure(clean, run, catalog, id, gate.diagnostics);
   } catch {
     failure = stage;
   } finally {
