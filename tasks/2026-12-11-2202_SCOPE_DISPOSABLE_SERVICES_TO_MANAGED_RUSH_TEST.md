@@ -1030,7 +1030,7 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   requirement: authorized PG/Redis-only still works, no opt-in/disjoint
   selection retains legacy behavior. Repeat the refusal with otherwise
   valid fixture live-provider inputs so provider validation cannot mask it.
-- [ ] Run the following from the clean **consumer fixture** on the pinned
+- [x] Run the following from the clean **consumer fixture** on the pinned
   engine. `MODULE` is an absolute candidate checkout initially, then the
   exact remote module ref. The plan selects the 11 fixture roots; keep
   credentials and private exports outside the source tree. This proposed
@@ -1127,11 +1127,17 @@ on the client's source, credentials, or private test totals.
   self-check passed on committed `7764e3e`. The standard suite (536,
   zero skips), typecheck, and clean archive all passed again on
   `df6cb80` with the standalone Build control.
-- The remote-ref step is a distinct check. Local execution with `-m` set
-  to the candidate checkout does not prove a Git-hosted candidate and does
-  not authorize pushing one. The clean consumer ran the local-candidate
-  contract; the checklist line stays open until the same harness passes an
-  exact available remote SHA.
+- Remote module: after the approved feature-branch push, the same smoke
+  passed against
+  `github.com/BootstrapLaboratory/rush-delivery@99f215404e50e08263043a644832d5c574387a36`
+  on a fresh pinned beta.32 engine. The clean synthetic consumer
+  (`bb45f4ca9287f57da9856f502ddde4133373bcd1`) passed metadata validation,
+  refused the missing socket before Build (5 s), and produced the exact
+  11 planned v2 artifacts with the expected consumer SHA (91 s). The smoke
+  took 114 s overall, including checkout validation and cleanup. This
+  verifies Git-hosted module loading and provider-off execution; the
+  separate live registry check above used the local module. No image
+  publication, signing, or deployment was requested in the remote smoke.
 - Profile activation has one call site in the managed combined method.
   Standalone Build/Package were executed as sibling controls; other sibling
   paths were inspected for capability wiring, not all run with a profile
