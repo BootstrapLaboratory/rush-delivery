@@ -986,7 +986,7 @@ private recovery; it never grants release permission.
 **Model: GPT-6.2 Sol, high reasoning.** Supply maintainers with a local
 script and safe summary so they don't need a 20-minute hosted run to debug.
 
-- [ ] Provide a deterministic public fixture with 11 selected managed
+- [x] Provide a deterministic public fixture with 11 selected managed
   targets plus a dependency and an unselected control. Four test packages
   do real SQL reads/writes through their designated fixture URLs in **one**
   selected Rush test environment; exercise Redis DB 15 and the complete
@@ -995,20 +995,20 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   install/build/lint/verify/package. Confirm each expected test actually ran;
   never count skip-on-missing-service as success or fabricate the client's
   private operation/test totals.
-- [ ] Implement R3's two-suite full-plan coordinator and a legitimate
+- [x] Implement R3's two-suite full-plan coordinator and a legitimate
   partial-plan control. Parse fresh per-suite results privately inside the
   test boundary, not after publication. For the full selection require both
   expected suites, nonempty execution, no failures/errors and **zero skips
   per suite**. Missing, deselected, skipped-at-collection, stale or unreadable
   results are not a pass.
   Keep raw reports private; export only safe counts/status in acceptance evidence.
-- [ ] Negative control: after successful setup make the engine unreachable
+- [x] Negative control: after successful setup make the engine unreachable
   **to the fixture tests**. Demonstrate that pytest's ordinary skip behavior
   cannot make Rush succeed even if pytest exits zero. Observe the failed test
   gate in provider-off and live modes: no successful manifest export, no
   Package/publish/sign actions. A readiness failure alone does not test this
   case. Also prove a missing mandatory suite cannot pass.
-- [ ] **Local CLI prerequisite refusal (no disposable runner needed).** In
+- [x] **Local CLI prerequisite refusal (no disposable runner needed).** In
   the alpha's local-checkout configuration, keep the ordinary ambient
   `DOCKER_HOST` so the Dagger CLI can reach its own infrastructure. Select
   an OCI test profile with otherwise valid inputs. Use the same candidate,
@@ -1058,7 +1058,7 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   exact source SHA and planned OCI entries (no live reference/digest), not
   just exit 0 or a count. No push, scan/sign, deploy, real release credentials
   or private sink required. Run unchanged v0.12.0 fixtures without opt-in.
-- [ ] Live positive: local isolated registry and fixture-only signing
+- [x] Live positive: local isolated registry and fixture-only signing
   identity; build/test succeeds before Package, then independently retrieve
   published bytes by digest and verify the usual signature/SPDX/SLSA. Live
   negative: force a test failure **with otherwise valid publication inputs**;
@@ -1066,12 +1066,12 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   handoff, no Verify/Deploy, private recovery only if requested. Repeat
   failure in provider-off mode. An invalid provider config failing earlier
   is not evidence that the test gate worked.
-- [ ] Cover empty/unrelated selections; two runs with identical aliases;
+- [x] Cover empty/unrelated selections; two runs with identical aliases;
   readiness/setup/test/diagnostic/teardown failures and bounded cancellation;
   warm caches; legacy and v2 toolchain identities; no services/sockets in
   sibling entrypoints in the scope table. Verify teardown outside the fixture
   after failure and on success, without deleting another run's resources.
-- [ ] Run `npm run typecheck`, `env -u OCI_V081_MATRIX_TEMP_ROOT npm test`,
+- [x] Run `npm run typecheck`, `env -u OCI_V081_MATRIX_TEMP_ROOT npm test`,
   and `npm run self-check:clean` **on committed HEAD** (the last archives
   HEAD). Use the existing frozen Yarn install if dependencies are needed.
   On untrusted PRs test validation and refusal without a grant; never give
@@ -1080,6 +1080,70 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
   of the exact candidate and invoking workflow. Reserve expensive
   private-registry/signing checks for the established acceptance workflow.
   Record a safely shareable result and elapsed time, not raw test logs.
+
+### Phase 6 local evidence (2026-12-13 UTC)
+
+Use the [maintainer fixture](../test/fixtures/managed-test-acceptance/README.md)
+on the pinned beta.32 CLI/engine pair. The consumer is generated from
+versioned synthetic inputs and committed before each invocation. The
+operator explicitly supplies the Unix socket. Nothing in this check relies
+on the client's source, credentials, or private test totals.
+
+- Provider-off: matched prerequisite refused before Rush (6 s); full plan
+  passed (95 s); partial OCI selection passed (132 s); a warm repeat of the
+  full plan passed again (100 s). The full plan checked exact artifact
+  identities and source revision, four authenticated PostgreSQL clients
+  exchanging SQL with owner/role checks, authenticated Redis DB 15 with a
+  DB 0 control, and two fresh OCI reports (one passing test per suite, zero
+  skips). Its twelve fresh project receipts include the dependency; an
+  unselected project is rejected if it appears. The OCI tests reuse the
+  D1–D6 probe, including attached exec and cooperative failure/cleanup.
+  The coordinator refused exit-zero skipped reports (89 s) and a missing
+  mandatory report (68 s), with no Package export.
+- Live: missing socket with fixture provider values refused before Build
+  (21 s). In the post-readiness fault both pytest processes skipped and
+  returned zero. The coordinator failed Rush (140 s), with no export or
+  Package and with empty authenticated registry inventory. Neither raw
+  stdout nor private JUnit evidence is written to the public result.
+- Live positive: the same private provider successfully published four
+  selected images (364 s; the coordinator still required all twelve test
+  operations). An independent TLS client checked each manifest, config and
+  layer by digest, and Cosign independently verified the signature and both
+  attestations against the generated key and local evidence predicates.
+  The isolated live lane took 556 s including registry/key setup.
+- The authorized PG/Redis-only variant ran without an OCI socket (86 s).
+  The disjoint selection passed without opt-in (47 s). The first matrix
+  run's empty-plan assertion expected v2 incorrectly; the existing empty
+  manifest has no version field and contains zero artifacts. The focused
+  follow-up passed that assertion and standalone Package (6 s each),
+  standalone Build (65 s), and repeated PG/Redis-only (74 s) and disjoint
+  (59 s). The focused lane completed in 217 s.
+- After successful and controlled failed runs, external Docker API queries
+  check only the generated run label; the candidate Dagger engine process
+  inventory checks for residual PostgreSQL/Redis. No engine-wide prune.
+- The legacy consumer harness passed v2 fresh/existing identities, preserved
+  the v1 root test refusal, and passed the unmanaged-toolchain fallback.
+  TypeScript and the standard suite passed (536, zero skips); clean-archive
+  self-check passed on committed `7764e3e`. The standard suite (536,
+  zero skips), typecheck, and clean archive all passed again on
+  `df6cb80` with the standalone Build control.
+- The remote-ref step is a distinct check. Local execution with `-m` set
+  to the candidate checkout does not prove a Git-hosted candidate and does
+  not authorize pushing one. The clean consumer ran the local-candidate
+  contract; the checklist line stays open until the same harness passes an
+  exact available remote SHA.
+- Profile activation has one call site in the managed combined method.
+  Standalone Build/Package were executed as sibling controls; other sibling
+  paths were inspected for capability wiring, not all run with a profile
+  fixture. The existing diagnostic harness covers receiver failures, and
+  the lifecycle regressions cover unconfirmed/late cleanup without
+  replacing the primary failure.
+- The [engine regression harness](../test/scripts/run-managed-profile-engine.mjs)
+  passed again on its own clean candidate engine: identical concurrent
+  aliases, warm refusal, forced CLI loss, partial startup/readiness failure,
+  bounded external process reap, and malformed metadata with no marker in
+  public progress. The cleanup observation is bounded, not an engine-wide
+  prune or a promise of synchronous reaping at the CLI exit boundary.
 
 ## Phase 7 — Documentation, compatibility and independent review
 
