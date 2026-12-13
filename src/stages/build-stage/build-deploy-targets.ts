@@ -14,6 +14,7 @@ import {
 } from "./build-env.ts";
 import { buildRushLifecycleSteps } from "../../rush/rush-command-plan.ts";
 import { executeGate, type Gate } from "../../test-services/execute.ts";
+import { assertTestProjectionBoundary } from "../../test-services/profile.ts";
 
 const WORKDIR = "/workspace";
 
@@ -68,24 +69,6 @@ export async function buildSelectedTargets(
     requirePackageTargets: true,
     stage: "build",
   };
-  const buildEnv = options.packageTargets
-    ? resolvePackageBuildEnvironmentFromDefinitions(
-        options.packageTargets,
-        hostEnv,
-        buildEnvironmentOptions,
-      )
-    : await resolvePackageBuildEnvironment(
-        repo,
-        targets,
-        hostEnv,
-        buildEnvironmentOptions,
-      );
-  if (Object.keys(buildEnv).length > 0) {
-    console.error(
-      `[build] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
-    );
-  }
-
   const gate = options.testGate;
   if (gate) {
     const unavailable = new Set(
@@ -102,14 +85,24 @@ export async function buildSelectedTargets(
       ])
         unavailable.add(name);
     }
-    if (
-      Object.keys(gate.profile.test_urls ?? {}).some((name) =>
-        unavailable.has(name),
+    assertTestProjectionBoundary(gate.profile, unavailable);
+  }
+  const buildEnv = options.packageTargets
+    ? resolvePackageBuildEnvironmentFromDefinitions(
+        options.packageTargets,
+        hostEnv,
+        buildEnvironmentOptions,
       )
-    )
-      throw new Error(
-        "Managed test URL conflicts with a selected environment projection.",
+    : await resolvePackageBuildEnvironment(
+        repo,
+        targets,
+        hostEnv,
+        buildEnvironmentOptions,
       );
+  if (Object.keys(buildEnv).length > 0) {
+    console.error(
+      `[build] Environment: ${Object.keys(buildEnv).sort().join(", ")}`,
+    );
   }
   const prepared = await prepareRushContainer(repo);
   await assertRushHomeProjection(repo, prepared, buildEnv);

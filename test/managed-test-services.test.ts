@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parse, stringify } from "yaml";
 import {
+  assertTestProjectionBoundary,
   parseProfiles,
   readProfiles,
   selectProfile,
@@ -16,6 +17,22 @@ const text = fs.readFileSync(
   "utf8",
 );
 const roots = ["control-plane", "execution-plane"];
+test("active profiles reserve the endpoint, run ID and application URL names from caller projections", () => {
+  const profile = parseProfiles(text, roots)["managed-integration"];
+  for (const variant of [profile, { ...profile, docker_engine: undefined }]) {
+    for (const key of ["DOCKER_HOST", "RD_TEST_INVOCATION", "DATABASE_URL"])
+      assert.throws(
+        () => assertTestProjectionBoundary(variant, new Set([key])),
+        {
+          message:
+            "Managed test input conflicts with a selected environment projection.",
+        },
+      );
+    assert.doesNotThrow(() =>
+      assertTestProjectionBoundary(variant, new Set(["BUILD_PUBLIC"])),
+    );
+  }
+});
 test("unconfirmed cleanup blocks handoff and never replaces the primary refusal", async () => {
   let stops = 0;
   const lease = {
@@ -136,6 +153,10 @@ test("reject malformed profiles without leaking raw metadata", () => {
     (p) => (p.test_urls.PYTHONPATH = p.test_urls.DATABASE_URL),
     (p) => (p.services.cache.secret_env.LD_PRELOAD = "redis-app"),
     (p) => p.docker_engine.preload.push(p.docker_engine.preload[0]),
+    ...["library/alpine:3.16.3", "docker.io/library/alpine:3.16.3"].map(
+      (tag) => (p: any) =>
+        p.docker_engine.preload.push({ ...p.docker_engine.preload[0], tag }),
+    ),
     (p) => (p.docker_engine.preload[0].source = "alpine:latest"),
     (p) => (p.docker_engine.preload[0].tag = "redis:7"),
     (p) => {

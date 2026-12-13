@@ -32,6 +32,21 @@ export type Profile = {
   docker_engine?: { preload: Preload[] };
 };
 type Profiles = Record<string, Profile>;
+// Check declarations even if a particular dry run did not resolve the input.
+export function assertTestProjectionBoundary(
+  profile: Profile,
+  names: Set<string>,
+) {
+  for (const name of [
+    "DOCKER_HOST",
+    "RD_TEST_INVOCATION",
+    ...Object.keys(profile.test_urls ?? {}),
+  ])
+    if (names.has(name))
+      throw new Error(
+        "Managed test input conflicts with a selected environment projection.",
+      );
+}
 const valid = new Ajv2020({
   strictRequired: false,
   ownProperties: true,
@@ -117,12 +132,12 @@ export function parseProfiles(
     }
     const tags = new Set<string>();
     for (const { tag, source } of p.docker_engine?.preload ?? []) {
-      if (tags.has(tag)) refuse("duplicate-preload");
-      tags.add(tag);
       const full = tag.includes("/") ? tag : "library/" + tag;
       const canonical = full.split("/")[0].includes(".")
         ? full
         : "docker.io/" + full;
+      if (tags.has(canonical)) refuse("duplicate-preload");
+      tags.add(canonical);
       const sourceName = source.split("@")[0];
       if (
         sourceName !== canonical &&

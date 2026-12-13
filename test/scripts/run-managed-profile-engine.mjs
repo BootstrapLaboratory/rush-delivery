@@ -188,6 +188,23 @@ try {
       "--allow-test-services=true",
       "--test-engine-socket=" + sock,
     ];
+    const original = fs.readFileSync(path.join(f.repo, meta), "utf8");
+    for (const [i, reserved] of [
+      "DOCKER_HOST",
+      "RD_TEST_INVOCATION",
+      "REDIS_URL",
+    ].entries()) {
+      f.write(meta, original.replace("PUBLIC_LABEL:", reserved + ":"));
+      sha = f.commit();
+      await run(
+        "collision-" + i,
+        flags,
+        "conflicts with a selected environment projection",
+      );
+      assert.equal(seen.size, 0);
+    }
+    f.write(meta, original);
+    sha = f.commit();
     const results = await Promise.allSettled(
       ["first", "second"].map((n) => run(n, flags)),
     );

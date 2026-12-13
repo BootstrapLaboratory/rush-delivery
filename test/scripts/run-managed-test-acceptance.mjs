@@ -86,6 +86,8 @@ function stage(t) {
   );
 }
 const start = performance.now();
+// Only constructed below from framework-owned scenario IDs and finite codes.
+class PublicScenarioError extends Error {}
 const results = {};
 let receipt, liveFixture;
 const verdict = (id, began) => {
@@ -152,11 +154,14 @@ async function dock(route) {
           b += c;
           if (b.length > 2 ** 20) req.destroy(Error());
         });
-        res.on("end", () =>
-          res.statusCode === 200
-            ? ok(JSON.parse(b))
-            : no(Error("inventory HTTP status")),
-        );
+        res.on("end", () => {
+          try {
+            if (res.statusCode !== 200) throw Error();
+            ok(JSON.parse(b));
+          } catch {
+            no(Error("inventory refused"));
+          }
+        });
       },
     );
     req.on("error", no);
@@ -210,7 +215,7 @@ async function run(
   let receiver,
     trace = "";
   try {
-    if (marker || process.env.RD_PHASE6_DEBUG === "1") {
+    if (marker) {
       receiver = startReceiver(fx.repo, privateRoot);
       receipt = receiver;
       receiver.server.listen(receiver.socket);
@@ -254,23 +259,7 @@ async function run(
       if (!e.stderr) throw e;
       trace = String(e.stdout) + String(e.stderr);
       if (!deny || !trace.includes(deny)) {
-        if (receiver && process.env.RD_PHASE6_DEBUG === "1") {
-          for (const file of fs.readdirSync(receiver.dir)) {
-            const b = readJson(path.join(receiver.dir, file));
-            for (const p of b.packages)
-              console.error(
-                "Fixture failed package: " +
-                  p.name +
-                  "; signals: " +
-                  (
-                    Buffer.from(p.combined.base64 ?? "", "base64")
-                      .toString()
-                      .match(/RD_PHASE(?:3|6)_[A-Z_]+(?::[a-z0-9-]+)?/g) ?? []
-                  ).join(", "),
-              );
-          }
-        }
-        throw Error(
+        throw new PublicScenarioError(
           id +
             ": " +
             stage(trace) +
@@ -467,7 +456,7 @@ try {
 } catch (e) {
   console.error(
     "Managed acceptance refused: " +
-      (e.code === "ERR_ASSERTION" ? e.message : e.message.split("\n")[0]),
+      (e instanceof PublicScenarioError ? e.message : "fixture verification failed"),
   );
   process.exitCode = 1;
 } finally {

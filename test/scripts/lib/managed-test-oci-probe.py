@@ -229,6 +229,7 @@ def main(mode):
         check_no_engine = """
             test -z "${DOCKER_HOST+x}"
             test ! -e /tmp/rd-test-api.sock
+            test ! -e /run/rush-delivery-test-engine.sock
             test ! -S /var/run/docker.sock
             test ! -S /run/podman/podman.sock
         """
