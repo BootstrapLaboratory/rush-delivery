@@ -918,13 +918,13 @@ guard; run from the project root as a non-root maintainer.
 **Model: GPT-6.2 Astra, high reasoning.** Deliverable: independent review
 of failure paths, not just a successful log download.
 
-- [ ] On opted-in test failure return a fixed safe stage/reason plus safe
+- [x] On opted-in test failure return a fixed safe stage/reason plus safe
   package/operation identifiers where known. Capture inside the test
   boundary *before* Rush/Dagger/CI can print raw output; preserve failure
   for setup errors, signals, output limits, absent logs and sink failures.
   No arbitrary command lines, URLs, source contents or raw streams in public
   progress/errors, return JSON or shared CI artifacts.
-- [ ] Make raw diagnostic recovery optional, explicitly operator-authorized
+- [x] Make raw diagnostic recovery optional, explicitly operator-authorized
   and **private**. A failed Dagger Directory call cannot export a successful
   handoff. Follow relevant [private evidence tests](../test/private-scan-evidence.test.ts)
   for isolation, but don't overload scanner evidence, reuse its socket, give
@@ -932,14 +932,14 @@ of failure paths, not just a successful log download.
   per-run location outside checkout, access, retention/deletion, and behavior
   without a sink. If adding a public socket/launcher input, limit it to the
   supported operation, append optional parameters, document and test it.
-- [ ] Normalize package names including scoped packages, reject traversal,
+- [x] Normalize package names including scoped packages, reject traversal,
   link tricks and overwrites. Impose byte/file/time caps and explicit
   truncation, owner-only directories/files (0700/0600 where applicable).
   Pin association to run, package and stream (or documented combined log).
   Exercise multiple failing packages, failed dependency, no logs and partial
   writes. Never auto-upload raw logs; even private output can contain private
   source or test data. Redaction alone is not an isolation boundary.
-- [ ] Use unique synthetic canaries for test credentials, private output,
+- [x] Use unique synthetic canaries for test credentials, private output,
   and deploy/provider/signing values. Assert absence from public CLI/engine
   traces (including failure), downstream processes, checkout, writable
   caches, manifests, exported bundle, and actual published OCI config and
@@ -947,6 +947,39 @@ of failure paths, not just a successful log download.
   Check isolation with a test that writes to workspace, home and a cache.
   Document trust assumptions: no claim to prevent intentional exfiltration
   by arbitrary project code that was explicitly given a credential.
+
+### Phase 5 evidence and failure-path review
+
+The [operator guide](../docs/private-test-diagnostics.md) describes the
+separate socket, receipt format, limits, retention and threat model.
+The [local engine control](../test/scripts/run-private-test-diagnostics.mjs)
+uses synthetic secrets and real Rush 5.160.0 on the beta.32 CLI/engine pair.
+Run `node test/scripts/run-private-test-diagnostics.mjs` with the named
+candidate engine selected. No external registry account or client source
+is used.
+
+All six public-method controls and the independent registry readback passed
+with the code in `3257e7e`. Canary checks covered captured verbose CLI output
+and the named engine's log after each invocation, the unchanged consumer
+checkout, Verify's workspace/HOME/cache, the exported directory, manifest
+and decompressed published layers and config. Unchanged third-party telemetry
+backends were not inspected. TypeScript, pinned module regeneration and
+the clean-archive Dagger self-check passed; the standard suite reported
+536 passes, zero failures or skips.
+
+| Failure path reviewed | Evidence and consequence |
+| --- | --- |
+| Project stdout/stderr, signal, noisy or unrecognized output | Child pipes are drained without forwarding them; only known inventory indexes cross the wrapper. Missing headers do not turn failure into success. Two real parallel failures produced separate combined/stderr receipts. A failing dependency was identified instead of blaming its blocked consumers. |
+| Invalid source or destination | [Local controls](../test/test-diagnostics.test.ts) exercise scoped names, absent and stale streams, exact byte limits, ancestor/final links, hardlinks, invalid scope, interrupted transfer, conflicting files and replay. No unvalidated name is used as a host filename. |
+| Absent, wrong or refusing receiver | The optional socket is not mounted into tests or services. A reused engine capability is rejected before any project test. No sink preserves the primary refusal. A dedicated receiver returning HTTP 500 received the request once; the primary package failure and secondary diagnostics refusal were both visible, with no Package export. |
+| Green test | No diagnostic receipt is produced. Verify resumes from the post-lint sibling. The positive control inspects the exported workspace and planned manifest; a separate test-only publisher builds its Dockerfile into a disposable, loopback-only registry and independently reads the exact manifest, config and layers by digest. This is a byte-leakage check, not qualification of the live release provider or signatures. |
+
+During qualification a direct Dagger stderr redirect to `/dev/null` on
+the non-root test command did not preserve the working execution path on
+this pair. Suppression stays inside the trusted stream reader. A collector
+exit code alone is not a receipt: require both success and a matching
+acknowledgement of the exact request digest. Session loss can preclude
+private recovery; it never grants release permission.
 
 ## Phase 6 — End-to-end acceptance and regression matrix
 
