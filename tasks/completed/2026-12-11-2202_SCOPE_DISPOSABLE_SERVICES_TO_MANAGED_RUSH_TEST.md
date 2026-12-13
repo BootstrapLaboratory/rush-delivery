@@ -1,17 +1,17 @@
 # Disposable services and private failure diagnostics for managed Rush tests
 
-Status: **Phases 1–7 complete on the feature branch; Phase 8 not started.** Phase 3 is 5/5 on
+Status: **Phases 1–8 complete; v0.13.0 published and post-tag verified.** Phase 3 is 5/5 on
 the integrated beta.32 pair; the v0.12.0 baseline on Dagger v0.21.12
 remains at 4/5. The
-[integration qualification](completed/2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
+[integration qualification](2026-12-12-1221_STABILIZE_DAGGER_BETA32_BEFORE_MANAGED_TEST_SERVICES.md#phase-7-decision-record--integrated-feature-candidate-2026-12-13-utc)
 passed locally and on GitHub at `88c8e86`. See the
 [Phase 7 review](#phase-7--documentation-compatibility-and-independent-review)
 for the local release candidate and its checks.
 The project/operator owns the supplied engine's isolation policy; no dedicated
-engine is required by Rush Delivery. The candidate is not a published release.
+engine is required by Rush Delivery. See the [release record](#phase-8-release-evidence).
 Baseline:
 Rush Delivery `v0.12.0` (`1fac6953124c7c61b5f77d926246bb2eda8297a1`),
-Dagger CLI **and** engine `v0.21.12`. Owner-confirmed candidate: **v0.13.0**.
+Dagger CLI **and** engine `v0.21.12`. Released: **v0.13.0**.
 The feature is opt-in; the new CLI/engine pair applies to every upgrader.
 
 ## What must work
@@ -40,10 +40,10 @@ project, environment variable, database layout or CI provider in core.
 | Valid metadata with no profile file or no matching roots | Preserve existing behavior, including legacy post-test workspace semantics. No service pull/start, test secret generation, sink requirement or global cache change. A matching profile without caller authorization fails; it never falls back to legacy tests. |
 | Standalone Build/Package, explicit package-only combined command, composed workflow (including all-projects), Validate, npm release, direct Deploy | Not implicitly opted in. Preserve existing behavior; document supported surface precisely. If parity is required, first revise this matrix, authority and acceptance scope with the owner. |
 
-Read [architecture](../.ai/architecture.md), [conventions](../.ai/conventions.md)
-and [development/release guidance](../docs/development.md). Continue from the
+Read [architecture](../../.ai/architecture.md), [conventions](../../.ai/conventions.md)
+and [development/release guidance](../../docs/development.md). Continue from the
 feature worktree. Local commit `2a50135` records this task, the
-[baseline harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)
+[baseline harness](../../test/scripts/run-managed-rush-test-services-baseline.mjs)
 and the independent non-OCI controls together. The tag is the comparison
 point, not the edit target. Baseline self-check evidence is recorded below.
 Treat each phase's checks as exit criteria: record commit, command, status
@@ -56,14 +56,14 @@ This plan does not authorize hosting, registry writes, merge, tag or client cont
 **Model: GPT-6.2 Sol, high reasoning.** Deliverable: small failing fixture,
 passing control, and a decision record before public interfaces are frozen.
 
-- [x] Trace the tagged [combined command](../src/stages/package-stage/build-and-package-deploy-targets.ts),
-  [Build loop](../src/stages/build-stage/build-deploy-targets.ts),
-  [target arguments](../src/rush/rush-command-plan.ts), [build environment](../src/stages/build-stage/build-env.ts)
-  and [Validate metadata runner](../src/stages/validate/validation-runner.ts).
+- [x] Trace the tagged [combined command](../../src/stages/package-stage/build-and-package-deploy-targets.ts),
+  [Build loop](../../src/stages/build-stage/build-deploy-targets.ts),
+  [target arguments](../../src/rush/rush-command-plan.ts), [build environment](../../src/stages/build-stage/build-env.ts)
+  and [Validate metadata runner](../../src/stages/validate/validation-runner.ts).
   Validate binds services to metadata command steps, not to managed Rush
   tests. The package-only combined command and standalone Build share
-  helpers; [workflow Build](../src/workflow/build-package-runner.ts) has its own loop.
-- [x] Starting with the [existing consumer harness](../test/scripts/run-rush-consumer-engine.mjs),
+  helpers; [workflow Build](../../src/workflow/build-package-runner.ts) has its own loop.
+- [x] Starting with the [existing consumer harness](../../test/scripts/run-rush-consumer-engine.mjs),
   make build/lint succeed and a selected test fail specifically on a missing
   test connection under provider-off dry run; no exported handoff. Show
   the same test passes with a real disposable backing service independently.
@@ -132,7 +132,7 @@ skips or a requirement for every Rush project to use pytest.
   node test/scripts/run-managed-rush-test-services-baseline.mjs
   ```
 
-  The [harness](../test/scripts/run-managed-rush-test-services-baseline.mjs)
+  The [harness](../../test/scripts/run-managed-rush-test-services-baseline.mjs)
   creates a committed synthetic consumer; the negative calls the published
   module tag, not a worktree patch. For fixture
   `1c9432558fbbbf514808430f6f1c3b271bf155ca`, actual Build/Package handshake
@@ -299,7 +299,7 @@ YAML, plan mode, Git SHA, provider selection, deploy env or ambient variables.
 It is a permission check, not proof of identity. The trusted invoking job or
 local operator must verify the exact checkout **and pipeline definition** they
 authorize. A repository-supplied SHA cannot establish trust in a caller-supplied
-[Directory](../src/index.ts). No service-enabled runner/control channel may
+[Directory](../../src/index.ts). No service-enabled runner/control channel may
 be callable by untrusted PR code; an in-process boolean is not a security
 boundary against someone who controls the invoker. An adapter that cannot
 enforce that distinction must leave the permission off.
@@ -343,13 +343,13 @@ policies; the module accepts the same explicit socket in all cases.
 |---|---|
 | File genuinely absent | Existing path, including legacy post-test workspace, even if caller grants permission. Only a confirmed missing component under a checked real directory counts as absent. |
 | File present at static metadata validation | Parse the original repository file and validate **all** profiles against the managed inventory, even unused ones. Check referenced setup files locally. No secret generation, image registry access, engine startup or diagnostics connection. Invalid metadata fails validation even for an empty selection. |
-| Valid file; supported managed entrypoint | Use [normalized CI plan roots](../src/ci-plan/parse-ci-plan.ts) after the [managed inventory check](../src/metadata/dagger-metadata-contract.ts). Match exact, case-sensitive intersection with each selector. Plan duplicates are already deduplicated preserving first occurrence. Do not reorder or augment Rush args. Unknown/package-only plan targets retain existing rejection. |
+| Valid file; supported managed entrypoint | Use [normalized CI plan roots](../../src/ci-plan/parse-ci-plan.ts) after the [managed inventory check](../../src/metadata/dagger-metadata-contract.ts). Match exact, case-sensitive intersection with each selector. Plan duplicates are already deduplicated preserving first occurrence. Do not reorder or augment Rush args. Unknown/package-only plan targets retain existing rejection. |
 | Empty/disjoint selection or only a transitive match | Zero matches: unchanged legacy path. Do not inspect Rush's dependency graph for matching. To cover a dependency's tests, list the roots that select them. |
 | Exactly one match; caller permission absent or false | Reject before Build or any service side effect, even when provider is off or this is a dry run. YAML alone cannot grant access. |
 | One authorized match requires OCI; no explicit test engine supplied | Fail **before Build**, before provisioning test services and before any Package/export/sign. Safe reason: `The selected test profile requires an explicitly supplied OCI endpoint. No test engine socket was supplied.` A present but unusable supplied connection fails its test-boundary readiness check; no fallback. |
 | One authorized match, prerequisites satisfied | Start only framework-owned services after lint. All selected roots and their Rush-scheduled dependencies share the profile in the single test invocation. A PG/Redis-only profile needs no engine. With no selected OCI requirement, never connect to or project an engine, even if a capability was supplied. |
 | Two or more matching profiles, including through different roots | Reject before Build with the matching profile IDs; no merging, priority or provisioning. Reject duplicate roots within a configured selector at static validation, unlike repeated input plan roots. |
-| Other entrypoints | Never activate profiles. Existing full deploy-inventory validation may reject invalid metadata. Preserve the [release-only validation boundary](../src/metadata/metadata-contract.ts): when deploy metadata is not required, do not load this file or require a mesh. |
+| Other entrypoints | Never activate profiles. Existing full deploy-inventory validation may reject invalid metadata. Preserve the [release-only validation boundary](../../src/metadata/metadata-contract.ts): when deploy metadata is not required, do not load this file or require a mesh. |
 
 For profile discovery, inspect each existing path component of
 `.dagger/test-services/rush.yaml` **without following links**. Intermediates
@@ -357,7 +357,7 @@ must be real directories; the final file, when present, must be readable and
 regular. Reject wrong type, symlink (including dangling or ancestor link),
 permission/I/O error or indeterminate lookup. Apply the same containment
 rule to setup sources. A negative regular-file predicate is not proof of
-absence; the current [Dagger metadata adapter](../src/metadata/dagger-metadata-contract.ts)
+absence; the current [Dagger metadata adapter](../../src/metadata/dagger-metadata-contract.ts)
 does not by itself distinguish all of these cases.
 
 Public diagnostics start at discovery, **before parsing**. For this file,
@@ -420,7 +420,7 @@ and Verify retain their existing environment contract. Consequently tests
 that require an existing Build projection cannot use v1 unchanged; no
 opt-in means no change. The client fixture needs only generated inputs.
 This rule does not depend on enumerating provider credentials: the current
-[provider activation](../src/application-images/activation.ts) returns no
+[provider activation](../../src/application-images/activation.ts) returns no
 protected names when off. Do not fetch provider metadata/values to enable
 the feature. Keep the existing live provider preflight and its refusals.
 
@@ -543,7 +543,7 @@ and a pre-populated Alpine image store. Inventory reports `6.3.0-dev`, not
 a version captured by that run. It is evidence for their suites' API usage,
 not clean startup, image preload, or per-run engine disposal.
 
-Starting from `2a50135`, run the [startup probe](../test/scripts/run-managed-rootless-podman-probe.mjs)
+Starting from `2a50135`, run the [startup probe](../../test/scripts/run-managed-rootless-podman-probe.mjs)
 from the checkout: `timeout 120 dagger --silent run node test/scripts/run-managed-rootless-podman-probe.mjs`.
 CLI/engine handshake: `v0.21.12/v0.21.12`. Public `quay.io/podman/stable`
 linux/amd64 manifest `sha256:3c692f6ec1adc26503f4d394f81d0e64ec3eefbfab97c3c02f990430354f165f`
@@ -563,7 +563,7 @@ or a limitation of all Podman versions or Dagger runners.
 ### Local checkout control — explicit socket versus shared engine (2026-12-12 UTC)
 
 Run `timeout 400 dagger --silent run node test/scripts/run-managed-test-socket-boundary.mjs`.
-The [transport prototype](../test/scripts/run-managed-test-socket-boundary.mjs)
+The [transport prototype](../../test/scripts/run-managed-test-socket-boundary.mjs)
 uses a synthetic checkout and an invocation-local recording Unix socket
 outside it. The listener only answers one HTTP route; it **never forwards**
 to a daemon. The real CLI's ambient host Podman configuration stays in place.
@@ -598,8 +598,8 @@ infer permission from the Dagger CLI's ambient `DOCKER_HOST`.
 
 ### Real endpoint results and exit criterion
 
-On 2026-12-12 UTC the [transport harness](../test/scripts/run-managed-test-socket-boundary.mjs)
-and [Python probe](../test/scripts/lib/managed-test-oci-probe.py) exercised an
+On 2026-12-12 UTC the [transport harness](../../test/scripts/run-managed-test-socket-boundary.mjs)
+and [Python probe](../../test/scripts/lib/managed-test-oci-probe.py) exercised an
 explicitly supplied Unix socket from **one selected non-root Rush test** in a
 synthetic checkout. Dagger CLI/engine `v0.21.12/v0.21.12`, Rush `5.160.0`,
 pytest `7.2.1`, Python Docker SDK `5.0.3`, rootless Podman `6.3.0-dev`,
@@ -630,7 +630,7 @@ exact run label; do not prune the shared engine.
 
 **Minimal transport regression, without any Docker API:** run
 `timeout 100 dagger --silent run node test/scripts/run-managed-test-socket-eof.mjs`.
-The [synthetic Unix server](../test/scripts/run-managed-test-socket-eof.mjs)
+The [synthetic Unix server](../../test/scripts/run-managed-test-socket-eof.mjs)
 sends a fixed marker and ends its write side. The same client gets
 `bytes-and-eof` directly and `bytes-without-eof` after 3 seconds via
 `withUnixSocket`; the harness exits 1. This reproduces a stream-completion
@@ -785,10 +785,10 @@ From the module checkout, run on the pinned Dagger pair and Node 24:
 timeout 500 dagger --silent run node test/scripts/run-managed-rush-test-services-controls.mjs
 ```
 
-The [experiment](../test/scripts/run-managed-rush-test-services-controls.mjs)
+The [experiment](../../test/scripts/run-managed-rush-test-services-controls.mjs)
 uses the original toolchain and lifecycle planner, a disposable three-project
 fixture (two selected roots and a dependency), and a [project-side
-probe](../test/scripts/lib/managed-test-services-probe.cjs). No module API,
+probe](../../test/scripts/lib/managed-test-services-probe.cjs). No module API,
 credential provider, private log export, registry write or nested Docker.
 Each concurrent run owns its services and issues **one** selected Rush test;
 one probe uses all four URLs. This is not the client's four private suites
@@ -810,7 +810,7 @@ Run just the log experiment, without provisioning PostgreSQL, Redis or Docker:
 timeout 500 dagger --silent run node test/scripts/run-managed-rush-test-services-controls.mjs --logs-only
 ```
 
-In the failed test container the [log control](../test/scripts/lib/managed-test-log-controls.cjs)
+In the failed test container the [log control](../../test/scripts/lib/managed-test-log-controls.cjs)
 locates both expected text logs for each fixture package, verifies their stream
 markers, then exercises ten cases on **private copies**. The second failed
 package stays intact while the first has either file, both, or neither; cases
@@ -836,8 +836,8 @@ CI/engine traces remain Phase 5 work.
 **Model: GPT-6.2 Sol, high reasoning**, using the approved contract only.
 
 - [x] Add types, paths, strict parser, root schema, fixtures, and link the
-  contract into [metadata validation](../src/metadata/metadata-contract.ts)
-  and its [tests](../test/metadata-contract.test.ts). Split pure validation
+  contract into [metadata validation](../../src/metadata/metadata-contract.ts)
+  and its [tests](../../test/metadata-contract.test.ts). Split pure validation
   and plan generation from Dagger side effects. Add table-driven controls
   for all Phase 2 errors; static validation must not provision anything.
 - [x] Introduce the opt-in at the managed combined entrypoint; factor a
@@ -872,20 +872,20 @@ CI/engine traces remain Phase 5 work.
 
 ### Phase 4 local qualification
 
-The [implementation](../src/test-services/execute.ts) and
-[complete profile](../test/fixtures/managed-test-services/rush.yaml) are on
+The [implementation](../../src/test-services/execute.ts) and
+[complete profile](../../test/fixtures/managed-test-services/rush.yaml) are on
 the feature branch, not in a release. The maintained CLI and engine for this
 check are the matching beta.32 pair. Use the existing named candidate-engine
 guard; run from the project root as a non-root maintainer.
 
 - `npm run typecheck` and `env -u OCI_V081_MATRIX_TEMP_ROOT npm test`:
   533 passed, zero failures or skips. This count is the framework suite, not
-  the customer's pytest suite. The [metadata controls](../test/managed-test-services.test.ts)
+  the customer's pytest suite. The [metadata controls](../../test/managed-test-services.test.ts)
   also exercise unsafe paths, secret ownership, authorization, Rush cache
   prerequisites and late or unconfirmed service cleanup.
 - `node test/scripts/run-rush-consumer-engine.mjs smoke`: the no-profile
   consumer kept its existing execution identity and artifact contract.
-- [Public entrypoint controls](../test/scripts/run-managed-profile-engine.mjs):
+- [Public entrypoint controls](../../test/scripts/run-managed-profile-engine.mjs):
   one matched profile without permission or without its required socket
   was refused. Two identical concurrent selections made two distinct live
   test observations; changing the test dependency's response made the warm
@@ -899,7 +899,7 @@ guard; run from the project root as a non-root maintainer.
   qualification of the Phase 5 private sink or of third-party telemetry.
 - `bash test/scripts/regenerate-module.sh --check` passed against the pinned
   SDK; the public optional arguments and generated dispatch agree.
-- The [real endpoint smoke](../test/scripts/run-managed-profile-real.mjs)
+- The [real endpoint smoke](../../test/scripts/run-managed-profile-real.mjs)
   (`node test/scripts/run-managed-profile-real.mjs --test-engine-socket /absolute/path/to/operator.sock`)
   passed at implementation commit `4dd930e`. Through the public managed
   method it checked UID 1001, TCP connectivity for all four PostgreSQL
@@ -925,7 +925,7 @@ of failure paths, not just a successful log download.
   progress/errors, return JSON or shared CI artifacts.
 - [x] Make raw diagnostic recovery optional, explicitly operator-authorized
   and **private**. A failed Dagger Directory call cannot export a successful
-  handoff. Follow relevant [private evidence tests](../test/private-scan-evidence.test.ts)
+  handoff. Follow relevant [private evidence tests](../../test/private-scan-evidence.test.ts)
   for isolation, but don't overload scanner evidence, reuse its socket, give
   services a host filesystem, or change its refusal rules. Specify transport,
   per-run location outside checkout, access, retention/deletion, and behavior
@@ -949,9 +949,9 @@ of failure paths, not just a successful log download.
 
 ### Phase 5 evidence and failure-path review
 
-The [operator guide](../docs/private-test-diagnostics.md) describes the
+The [operator guide](../../docs/private-test-diagnostics.md) describes the
 separate socket, receipt format, limits, retention and threat model.
-The [local engine control](../test/scripts/run-private-test-diagnostics.mjs)
+The [local engine control](../../test/scripts/run-private-test-diagnostics.mjs)
 uses synthetic secrets and real Rush 5.160.0 on the beta.32 CLI/engine pair.
 Run `node test/scripts/run-private-test-diagnostics.mjs` with the named
 candidate engine selected. No external registry account or client source
@@ -969,7 +969,7 @@ the clean-archive Dagger self-check passed; the standard suite reported
 | Failure path reviewed | Evidence and consequence |
 | --- | --- |
 | Project stdout/stderr, signal, noisy or unrecognized output | Child pipes are drained without forwarding them; only known inventory indexes cross the wrapper. Missing headers do not turn failure into success. Two real parallel failures produced separate combined/stderr receipts. A failing dependency was identified instead of blaming its blocked consumers. |
-| Invalid source or destination | [Local controls](../test/test-diagnostics.test.ts) exercise scoped names, absent and stale streams, exact byte limits, ancestor/final links, hardlinks, invalid scope, interrupted transfer, conflicting files and replay. No unvalidated name is used as a host filename. |
+| Invalid source or destination | [Local controls](../../test/test-diagnostics.test.ts) exercise scoped names, absent and stale streams, exact byte limits, ancestor/final links, hardlinks, invalid scope, interrupted transfer, conflicting files and replay. No unvalidated name is used as a host filename. |
 | Absent, wrong or refusing receiver | The optional socket is not mounted into tests or services. A reused engine capability is rejected before any project test. No sink preserves the primary refusal. A dedicated receiver returning HTTP 500 received the request once; the primary package failure and secondary diagnostics refusal were both visible, with no Package export. |
 | Green test | No diagnostic receipt is produced. Verify resumes from the post-lint sibling. The positive control inspects the exported workspace and planned manifest; a separate test-only publisher builds its Dockerfile into a disposable, loopback-only registry and independently reads the exact manifest, config and layers by digest. This is a byte-leakage check, not qualification of the live release provider or signatures. |
 
@@ -1082,7 +1082,7 @@ script and safe summary so they don't need a 20-minute hosted run to debug.
 
 ### Phase 6 local evidence (2026-12-13 UTC)
 
-Use the [maintainer fixture](../test/fixtures/managed-test-acceptance/README.md)
+Use the [maintainer fixture](../../test/fixtures/managed-test-acceptance/README.md)
 on the pinned beta.32 CLI/engine pair. The consumer is generated from
 versioned synthetic inputs and committed before each invocation. The
 operator explicitly supplies the Unix socket. Nothing in this check relies
@@ -1143,7 +1143,7 @@ on the client's source, credentials, or private test totals.
   fixture. The existing diagnostic harness covers receiver failures, and
   the lifecycle regressions cover unconfirmed/late cleanup without
   replacing the primary failure.
-- The [engine regression harness](../test/scripts/run-managed-profile-engine.mjs)
+- The [engine regression harness](../../test/scripts/run-managed-profile-engine.mjs)
   passed again on its own clean candidate engine: identical concurrent
   aliases, warm refusal, forced CLI loss, partial startup/readiness failure,
   bounded external process reap, and malformed metadata with no marker in
@@ -1155,11 +1155,11 @@ on the client's source, credentials, or private test totals.
 **Model: GPT-6.2 Sol, high reasoning** for docs; **GPT-6.2 Astra, high
 reasoning, fresh reviewer** for implementation/security sign-off.
 
-- [x] Follow [versioned docs procedure](../docs/development.md): freeze the
+- [x] Follow [versioned docs procedure](../../docs/development.md): freeze the
   latest released docs/sidebar **before editing root docs**. Preserve prior
   versioned schemas, launcher checksums and docs. Confirm minor version,
   create the new schema snapshot/IDs, update exact refs/defaults, launcher
-  checksums if applicable and both sites per [v0.12.0 precedent](completed/2026-12-11-1026_SUPPORT_UNPRIVILEGED_RUSH_PROJECT_EXECUTION.md).
+  checksums if applicable and both sites per [v0.12.0 precedent](2026-12-11-1026_SUPPORT_UNPRIVILEGED_RUSH_PROJECT_EXECUTION.md).
   No incidental Rush, Dagger or unrelated dependency upgrade.
 - [x] Deliver one runnable start-to-finish tutorial from clean checkout and
   a production guide: metadata, PG role/DB initialization, Redis, service
@@ -1178,7 +1178,7 @@ reasoning, fresh reviewer** for implementation/security sign-off.
   classification, API filtering or daemon-level isolation); include the
   separate operator checklist for clients requiring an exclusive engine.
   Do not prescribe a VM, nested daemon or a CI vendor.
-- [x] Check examples/schema/links using [documentation tests](../test/documentation-contract.test.ts),
+- [x] Check examples/schema/links using [documentation tests](../../test/documentation-contract.test.ts),
   `npm run site:check`, `npm run site:build` and `npm run site:docusaurus:check`.
   Actually execute tutorial commands on the proposed candidate, including
   a failure. Compare against v0.12.0 on clean non-opt-in fixtures. Independent
@@ -1193,9 +1193,9 @@ reasoning, fresh reviewer** for implementation/security sign-off.
   schemas with only versioned IDs changed. The launcher bytes have SHA-256
   `e77b153a020b715e83ee550788af60f596acc7ffb9bbfe5dbcf2a7abdfcca8e8`;
   the versioned checksum is local, **not** proof of an uploaded asset.
-- [Tutorial](../docs/tutorial/managed-test-services.md),
-  [operator guide](../docs/managed-test-services.md) and
-  [upgrade and rollback](../docs/upgrade-v0.13.0.md) are in both site trees.
+- [Tutorial](../../docs/tutorial/managed-test-services.md),
+  [operator guide](../../docs/managed-test-services.md) and
+  [upgrade and rollback](../../docs/upgrade-v0.13.0.md) are in both site trees.
 - Fresh independent implementation/security review, including a recheck:
 
   | Severity | Finding | Disposition |
@@ -1236,19 +1236,19 @@ reasoning, fresh reviewer** for implementation/security sign-off.
 
 **Model: GPT-6.2 Sol, high reasoning**, under release-owner authorization.
 
-- [ ] On final metadata-bearing SHA run normal CI, clean self-check, new
-  test-services gates, existing [consumer smoke](../.github/workflows/release-smoke.yml)
+- [x] On final metadata-bearing SHA run normal CI, clean self-check, new
+  test-services gates, existing [consumer smoke](../../.github/workflows/release-smoke.yml)
   (`target_ref=expected_commit=<full SHA>`, `verify_release_asset=false`)
-  and [OCI acceptance](../.github/workflows/oci-acceptance.yml). Check every
+  and [OCI acceptance](../../.github/workflows/oci-acceptance.yml). Check every
   job, actual registry cleanup and SHA. A local pass cannot replace hosted
   permissions/asset tests; do not start hosted tests until local gates pass.
-- [ ] With approval merge; qualify the actual `main` SHA if different.
+- [x] With approval merge; qualify the actual `main` SHA if different.
   Create an annotated tag on that SHA, publish the tagged launcher and notes.
   Re-download the public asset, compare tag bytes, checksum manifest and
   release digest, verify Pages/schema bytes, and run post-tag consumer smoke
   using the release tag/expected SHA and `verify_release_asset=true`, including
   the new feature. Do not move a tag or mark release complete before proof.
-- [ ] Prepare (do not send without authorization) the English client reply:
+- [x] Prepare (do not send without authorization) the English client reply:
   exact pins, minimal tested config/tutorial, expected managed manifest,
   validated endpoint capabilities, limits of framework isolation, the client's
   separate CI/operator prerequisites, diagnostics retrieval and
@@ -1257,3 +1257,86 @@ reasoning, fresh reviewer** for implementation/security sign-off.
   distinguish our fixture evidence from their 3,027 tests. Record links,
   SHA, checksum and remaining limitations; move this task to `tasks/completed`
   in a separate task-only change only when every required outcome is met.
+
+### Phase 8 release evidence
+
+- The first candidate `2f3c703` was not merged: its new hosted feature smoke
+  exposed a qualification bug. Moby requires a PID column for `docker top`;
+  the Podman endpoint used locally also accepted a command-only projection.
+  `844bc41` fixes the external cleanup observer and tests malformed/empty
+  process tables and surviving services. No product gate was relaxed.
+- [PR #18](https://github.com/BootstrapLaboratory/rush-delivery/pull/18):
+  [CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49096096934),
+  [consumer locks](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49096091246),
+  [11 consumer smoke jobs](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49096090548)
+  and [3 OCI jobs](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49096302673)
+  passed at `844bc41950c16c614b1c31c7e028f03475f63f87`. Local: typecheck,
+  540 tests / zero skips, clean archive, missing endpoint and 11 planned
+  artifacts. The isolated live run before the observer-only fix also proved
+  skip refusal with an empty registry, followed by four verified signed images.
+- Owner-approved merge produced `a97c179f054566deeaa63e4af36fbe3be14bbd9d`,
+  with the identical Git tree. Requalified that SHA separately:
+  [normal CI](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49097444826),
+  local clean archive, [consumer smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49097464817),
+  [OCI acceptance](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49097464619)
+  and [Pages](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49097444848).
+  For both PR and main, compared all eight registered matrix records with
+  their cleanup re-inspections: all 12 coordinates absent and zero remaining
+  publications. Package-only recovery separately proved both coordinates
+  absent; the single-image report recorded passed/completed/succeeded.
+- [GitHub Release v0.13.0](https://github.com/BootstrapLaboratory/rush-delivery/releases/tag/v0.13.0):
+  annotated tag peels to the merge SHA above. Publicly downloaded launcher
+  compared byte-for-byte with the tag and both published SHA-256 values
+  (GitHub asset digest and tagged manifest):
+  `e77b153a020b715e83ee550788af60f596acc7ffb9bbfe5dbcf2a7abdfcca8e8`.
+  The tutorial, operator, upgrade and private diagnostics pages resolved,
+  and all eleven published v0.13.0 schema files matched the tag bytes.
+- [Post-tag smoke](https://github.com/BootstrapLaboratory/rush-delivery/actions/runs/49098394024):
+  11/11 jobs passed, dispatched from `v0.13.0` with its exact peeled SHA
+  and `verify_release_asset=true`. Coverage included the downloaded launcher
+  without host Node and the managed feature smoke loading that tag’s verified
+  remote commit. No client repository or private test data was accessed.
+
+### English handoff for the owner to send
+
+Hi team — [Rush Delivery v0.13.0](https://github.com/BootstrapLaboratory/rush-delivery/releases/tag/v0.13.0)
+supports disposable services in the managed Build stage’s single selected
+`rush test`. Pin the module/launcher to v0.13.0 (commit
+`a97c179f054566deeaa63e4af36fbe3be14bbd9d`), CLI to `v1.0.0-beta.32` and
+engine to `v1.0.0-beta.32+1a5c6d85`. Follow the
+[upgrade and consumer-lock guide](https://bootstraplaboratory.github.io/rush-delivery/docs/upgrade-v0-13-0/)
+before moving production pins.
+
+Start with the [runnable tutorial](https://bootstraplaboratory.github.io/rush-delivery/docs/tutorial/managed-test-services/)
+and [complete working configuration](https://github.com/BootstrapLaboratory/rush-delivery/tree/v0.13.0/test/fixtures/managed-test-services).
+Copy the four files to `.dagger/test-services/`, change the root selectors to
+your 11 managed names and adapt the DB permissions to your suites. The
+example provisions PostgreSQL 17 with four logins/databases and authenticated
+Redis 7 DB 15. All selected test packages share the four application URLs;
+the PostgreSQL bootstrap password stays at the service. No profile is
+necessary for projects that do not need this feature.
+
+Run the tutorial’s `build-and-package-deploy-targets` command with your
+reviewed plan and checkout SHA, `--application-image-provider=off --dry-run=true
+--allow-test-services=true` and an explicitly approved
+`--test-engine-socket`. Your operator supplies the preloaded, Docker
+API-compatible Unix endpoint and is responsible for its isolation, writable
+store and teardown including cancellation. The module does not borrow the
+host socket or restrict the Docker API. If you require an exclusive engine
+per job, confirm this outside the module. Neither a nested daemon nor a VM is
+a framework requirement. Do not expose release infrastructure via that socket.
+
+For your full plan, verify a v2 manifest with exactly your 11 requested
+artifacts, each planned at your consumer SHA. Inside the same Rush test
+invocation, check fresh reports for **both expected sandbox suite IDs**:
+positive executed counts, zero skips/errors/failures. An unavailable
+engine that pytest treats as a skip must not authorize delivery. Our
+public synthetic suites exercised the digest-bound local image, attached
+exec, container lifecycle/logging, internal bridge, archive/tmpfs workspace,
+non-root read-only restrictions and resource limits. We did **not** run your
+private 3,027 tests; rerun those in your environment. For a failed package,
+use the optional [private diagnostics receiver](https://bootstraplaboratory.github.io/rush-delivery/docs/private-test-diagnostics/)
+before starting the call. Keep its bounded logs out of artifacts and delete
+them after investigation. See the [operator guide](https://bootstraplaboratory.github.io/rush-delivery/docs/managed-test-services/)
+for stage boundaries, cancellation and live verification. A green plan
+is not evidence of publication.
